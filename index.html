@@ -1,0 +1,2668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ClaimSnap — Daily Reimbursement Vault & PDF Merger</title>
+  <meta name="description" content="Upload payment screenshots and bills, auto-merge into renamed PDFs, track daily expenses by month, and download monthly ZIP packs." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="ClaimSnap" />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-full">
+
+  <!-- Toast Container -->
+  <div id="toast-root" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none px-3 w-full max-w-md"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-[var(--card)]/95 backdrop-blur border-b border-[var(--border)]">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0 font-bold text-sm">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <path d="M9 15h6"/>
+            <path d="M9 11h3"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-semibold leading-tight text-[var(--foreground)] truncate">ClaimSnap</h1>
+          <p class="text-xs text-[var(--muted-foreground)] truncate">Merge bills &amp; payments into renamed PDFs</p>
+        </div>
+      </div>
+
+      <!-- Month Switcher + Live Total -->
+      <div class="flex items-center gap-2 ml-auto sm:ml-0">
+        <div class="flex items-center rounded-lg border border-[var(--border)] bg-[var(--background)] overflow-hidden">
+          <button id="hdr-prev-month" type="button" title="Previous month" class="px-2.5 py-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span id="hdr-month-label" class="px-2 text-xs font-medium text-[var(--foreground)] whitespace-nowrap tabular-nums">Dec 2026</span>
+          <button id="hdr-next-month" type="button" title="Next month" class="px-2.5 py-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+        <button id="hdr-total-pill" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium tabular-nums whitespace-nowrap hover:opacity-90 transition">
+          0 claims · ₹0
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-5xl mx-auto px-4">
+      <nav class="tab-strip flex items-center gap-1 overflow-x-auto whitespace-nowrap -mb-px" role="tablist" aria-label="Workspace sections">
+        <button data-tab="new" type="button" role="tab" aria-selected="true"
+          class="tab-btn px-3.5 py-2.5 text-xs font-medium border-b-2 border-[var(--primary)] text-[var(--foreground)] flex items-center gap-1.5 transition shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span id="tab-new-label">New Claim</span>
+        </button>
+        <button data-tab="log" type="button" role="tab" aria-selected="false"
+          class="tab-btn px-3.5 py-2.5 text-xs font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5 transition shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Monthly Log</span>
+          <span id="tab-log-badge" class="px-1.5 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs tabular-nums">0</span>
+        </button>
+        <button data-tab="settings" type="button" role="tab" aria-selected="false"
+          class="tab-btn px-3.5 py-2.5 text-xs font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] flex items-center gap-1.5 transition shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings &amp; Backup</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Storage Fallback Notice (hidden unless IndexedDB unavailable) -->
+  <div id="storage-warning" class="hidden max-w-5xl mx-auto px-4 pt-3">
+    <div class="rounded-lg border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-3 py-2 text-xs text-[var(--foreground)] flex items-start gap-2">
+      <svg class="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span>This preview window restricts browser storage, so saved claims stay in memory for this session. Use <strong>Settings &amp; Backup → Export Backup</strong> or open the downloaded HTML file in Chrome/Safari for permanent daily saving.</span>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl mx-auto px-4 py-5 pb-14">
+
+    <!-- ==================== TAB 1: NEW CLAIM ==================== -->
+    <section id="panel-new" class="space-y-4 fade-in">
+      <!-- Edit banner -->
+      <div id="edit-banner" class="hidden rounded-xl border border-[var(--primary)]/40 bg-[var(--primary)]/10 px-4 py-2.5 flex items-center justify-between gap-3">
+        <div class="text-xs text-[var(--foreground)]">
+          Editing existing claim: <strong id="edit-banner-name">—</strong>
+        </div>
+        <button id="cancel-edit-btn" type="button" class="text-xs font-medium text-[var(--primary)] hover:underline whitespace-nowrap">Cancel Edit</button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+        <!-- Left column: Photo Upload Slots -->
+        <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-[var(--foreground)]">1. Attach Photos <span class="font-normal text-[var(--muted-foreground)]">(optional)</span></h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Skip for food or cash expenses — you can still save &amp; download a PDF voucher.</p>
+            </div>
+            <button id="swap-order-btn" type="button" class="text-xs font-medium text-[var(--link)] hover:underline whitespace-nowrap flex items-center gap-1 shrink-0 pt-0.5" title="Swap which page comes first in the PDF">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              Swap Order
+            </button>
+          </div>
+
+          <div id="photo-slots" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+            <!-- Payment Screenshot Slot -->
+            <div id="slot-payment" data-slot="payment" class="rounded-lg border-2 border-dashed border-[var(--border)] bg-[var(--background)] p-3 transition">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5">
+                  <span id="order-badge-payment" class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-semibold tabular-nums">2</span>
+                  Payment Screenshot
+                </span>
+                <span class="text-xs text-[var(--muted-foreground)]">PhonePe / UPI</span>
+              </div>
+              <div id="payment-empty" class="py-3 text-center space-y-2.5">
+                <div class="relative rounded-md py-2 px-2 hover:bg-[var(--card)] transition cursor-pointer">
+                  <input id="input-payment" type="file" accept="image/*" class="file-overlay-input" aria-label="Upload payment screenshot" />
+                  <svg class="w-6 h-6 mx-auto mb-1 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                  <p class="text-xs font-medium text-[var(--foreground)]">Tap to add payment screenshot</p>
+                  <p class="text-xs text-[var(--muted-foreground)]">JPG, PNG, WebP · or paste Ctrl+V</p>
+                </div>
+                <div class="flex items-center justify-center gap-2">
+                  <label class="relative px-3 py-1.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer overflow-hidden inline-flex items-center gap-1.5">
+                    <input id="input-payment-btn" type="file" accept="image/*" class="file-overlay-input" aria-label="Choose payment screenshot from gallery" />
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    Gallery
+                  </label>
+                  <label class="relative px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium hover:bg-[var(--secondary)] cursor-pointer overflow-hidden inline-flex items-center gap-1.5">
+                    <input id="input-payment-cam" type="file" accept="image/*" capture="environment" class="file-overlay-input" aria-label="Take photo of payment screenshot" />
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    Camera
+                  </label>
+                </div>
+              </div>
+              <div id="payment-preview-wrap" class="hidden space-y-2">
+                <div class="relative rounded-md overflow-hidden border border-[var(--border)] bg-[var(--card)] flex items-center justify-center h-40">
+                  <img id="payment-preview-img" alt="Payment screenshot preview" class="max-h-full max-w-full object-contain cursor-zoom-in" />
+                </div>
+                <div class="flex items-center justify-between gap-1 text-xs">
+                  <span id="payment-meta" class="text-[var(--muted-foreground)] truncate">Ready</span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-action="rotate" data-slot="payment" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition" title="Rotate 90°">Rotate</button>
+                    <label class="relative px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition cursor-pointer overflow-hidden inline-block">
+                      <input id="input-payment-replace" type="file" accept="image/*" class="file-overlay-input" aria-label="Replace payment screenshot" />
+                      Replace
+                    </label>
+                    <button type="button" data-action="remove" data-slot="payment" class="px-2 py-1 rounded border border-[var(--error)]/40 text-[var(--error)] hover:bg-[var(--error)]/10 transition">Remove</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bill / Ticket Slot -->
+            <div id="slot-bill" data-slot="bill" class="rounded-lg border-2 border-dashed border-[var(--border)] bg-[var(--background)] p-3 transition">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-medium text-[var(--foreground)] flex items-center gap-1.5">
+                  <span id="order-badge-bill" class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold tabular-nums">1</span>
+                  Bill / Ticket Photo
+                </span>
+                <span class="text-xs text-[var(--muted-foreground)]">Ticket / Invoice</span>
+              </div>
+              <div id="bill-empty" class="py-3 text-center space-y-2.5">
+                <div class="relative rounded-md py-2 px-2 hover:bg-[var(--card)] transition cursor-pointer">
+                  <input id="input-bill" type="file" accept="image/*" class="file-overlay-input" aria-label="Upload bill or ticket photo" />
+                  <svg class="w-6 h-6 mx-auto mb-1 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
+                  <p class="text-xs font-medium text-[var(--foreground)]">Tap to add bill or bus ticket</p>
+                  <p class="text-xs text-[var(--muted-foreground)]">Skip if paid by cash or no bill</p>
+                </div>
+                <div class="flex items-center justify-center gap-2">
+                  <label class="relative px-3 py-1.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer overflow-hidden inline-flex items-center gap-1.5">
+                    <input id="input-bill-btn" type="file" accept="image/*" class="file-overlay-input" aria-label="Choose bill photo from gallery" />
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    Gallery
+                  </label>
+                  <label class="relative px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium hover:bg-[var(--secondary)] cursor-pointer overflow-hidden inline-flex items-center gap-1.5">
+                    <input id="input-bill-cam" type="file" accept="image/*" capture="environment" class="file-overlay-input" aria-label="Take photo of bill or ticket" />
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    Camera
+                  </label>
+                </div>
+              </div>
+              <div id="bill-preview-wrap" class="hidden space-y-2">
+                <div class="relative rounded-md overflow-hidden border border-[var(--border)] bg-[var(--card)] flex items-center justify-center h-40">
+                  <img id="bill-preview-img" alt="Bill or ticket preview" class="max-h-full max-w-full object-contain cursor-zoom-in" />
+                </div>
+                <div class="flex items-center justify-between gap-1 text-xs">
+                  <span id="bill-meta" class="text-[var(--muted-foreground)] truncate">Ready</span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-action="rotate" data-slot="bill" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition" title="Rotate 90°">Rotate</button>
+                    <label class="relative px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)] text-[var(--foreground)] transition cursor-pointer overflow-hidden inline-block">
+                      <input id="input-bill-replace" type="file" accept="image/*" class="file-overlay-input" aria-label="Replace bill photo" />
+                      Replace
+                    </label>
+                    <button type="button" data-action="remove" data-slot="bill" class="px-2 py-1 rounded border border-[var(--error)]/40 text-[var(--error)] hover:bg-[var(--error)]/10 transition">Remove</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Extra Photos List -->
+          <div id="extra-photos-list" class="space-y-2"></div>
+
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <label class="relative text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] flex items-center gap-1.5 transition cursor-pointer overflow-hidden">
+              <input id="input-extra" type="file" accept="image/*" multiple class="file-overlay-input" aria-label="Add extra photo" />
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add extra photo
+            </label>
+            <span id="photo-count-hint" class="text-xs text-[var(--muted-foreground)] tabular-nums">No photos (voucher PDF)</span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] leading-snug">Tip: If photo pickers don't open inside an in-app preview, open this file directly in Chrome/Safari (see <strong>Settings → Put on Phone</strong>).</p>
+        </div>
+
+        <!-- Right column: Expense Details Form -->
+        <form id="claim-form" class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">2. Expense Details</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Quick note so the PDF filename writes itself automatically</p>
+          </div>
+
+          <!-- Category Chips -->
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-[var(--muted-foreground)] block">Category</label>
+            <div id="category-chips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- Travel From / To OR Description -->
+          <div id="travel-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label for="field-from" class="text-xs font-medium text-[var(--foreground)] block">From</label>
+              <input id="field-from" type="text" list="places-datalist" placeholder="e.g. Panjagutta"
+                class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] text-sm" />
+            </div>
+            <div class="space-y-1">
+              <label for="field-to" class="text-xs font-medium text-[var(--foreground)] block">To</label>
+              <input id="field-to" type="text" list="places-datalist" placeholder="e.g. Kukatpally"
+                class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] text-sm" />
+            </div>
+          </div>
+
+          <div id="desc-field-wrap" class="hidden space-y-1">
+            <label for="field-desc" class="text-xs font-medium text-[var(--foreground)] block">What is this bill for?</label>
+            <input id="field-desc" type="text" placeholder="e.g. Client lunch at Paradise"
+              class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] text-sm" />
+          </div>
+
+          <datalist id="places-datalist"></datalist>
+
+          <!-- Amount, Date, Payment Method -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="space-y-1">
+              <label for="field-amount" class="text-xs font-medium text-[var(--foreground)] block">Amount (₹)</label>
+              <div class="relative">
+                <span class="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-[var(--muted-foreground)] font-medium">₹</span>
+                <input id="field-amount" type="number" inputmode="decimal" step="0.01" min="0" placeholder="160"
+                  class="w-full pl-7 pr-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] text-sm tabular-nums" />
+              </div>
+            </div>
+            <div class="space-y-1">
+              <label for="field-date" class="text-xs font-medium text-[var(--foreground)] block">Date</label>
+              <input id="field-date" type="date"
+                class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-sm tabular-nums" />
+            </div>
+            <div class="space-y-1">
+              <label for="field-method" class="text-xs font-medium text-[var(--foreground)] block">Paid via</label>
+              <select id="field-method"
+                class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-sm">
+                <option value="PhonePe">PhonePe</option>
+                <option value="GPay">GPay</option>
+                <option value="Paytm">Paytm</option>
+                <option value="UPI">UPI</option>
+                <option value="Card">Card</option>
+                <option value="Cash">Cash</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Optional Note -->
+          <div class="space-y-1">
+            <label for="field-note" class="text-xs font-medium text-[var(--muted-foreground)] block">Short Note <span class="font-normal">(optional, shown in summary CSV &amp; PDF header)</span></label>
+            <input id="field-note" type="text" placeholder="e.g. Morning visit to client office"
+              class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] text-sm" />
+          </div>
+
+          <!-- Live PDF Filename Preview -->
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-[var(--muted-foreground)]">Renamed PDF Output</span>
+              <button type="button" id="customize-name-jump" class="text-xs text-[var(--link)] hover:underline">Change format</button>
+            </div>
+            <p id="filename-preview" class="text-xs font-mono break-all text-[var(--foreground)] bg-[var(--card)] border border-[var(--border)] rounded px-2.5 py-2">
+              Travel from Panjagutta to Kukatpally - Rs 160 - 30 Dec 2026.pdf
+            </p>
+            <p class="text-xs text-[var(--muted-foreground)]">Slashes (<code>/</code>) are automatically replaced with <code>-</code> so the filename works on every phone, laptop, and portal.</p>
+          </div>
+
+          <!-- Header toggle -->
+          <label class="flex items-center gap-2 text-xs text-[var(--foreground)] cursor-pointer select-none">
+            <input id="quick-header-toggle" type="checkbox" class="accent-[var(--primary)] w-4 h-4 rounded" />
+            Add a clean caption bar on top of each PDF page (route, ₹ amount, date &amp; page number)
+          </label>
+
+          <!-- Submit Actions -->
+          <div class="flex flex-wrap items-center gap-2.5 pt-1">
+            <button id="btn-save-only" type="button"
+              class="flex-1 min-w-[140px] px-4 py-2.5 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 text-sm font-medium transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span id="btn-save-only-text">Save to Log</span>
+            </button>
+            <button id="btn-save-download" type="submit"
+              class="flex-1 min-w-[180px] px-4 py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-sm font-medium transition flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span id="btn-save-dl-text">Save &amp; Download PDF</span>
+            </button>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <button id="btn-reset-form" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline">Clear form</button>
+            <button id="btn-preview-draft" type="button" class="text-xs font-medium text-[var(--link)] hover:underline">Preview PDF before saving</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: MONTHLY LOG ==================== -->
+    <section id="panel-log" class="hidden space-y-4 fade-in">
+      <!-- Summary KPI Strip -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <p class="text-xs text-[var(--muted-foreground)]">Month Total</p>
+          <p id="stat-total" class="text-xl font-bold text-[var(--foreground)] tabular-nums mt-0.5">₹0</p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <p class="text-xs text-[var(--muted-foreground)]">Saved Claims</p>
+          <p id="stat-count" class="text-xl font-bold text-[var(--foreground)] tabular-nums mt-0.5">0</p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <p class="text-xs text-[var(--muted-foreground)]">Pending Submit</p>
+          <p id="stat-pending" class="text-xl font-bold text-[var(--warning)] tabular-nums mt-0.5">₹0</p>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5">
+          <p class="text-xs text-[var(--muted-foreground)]">Submitted</p>
+          <p id="stat-submitted" class="text-xl font-bold text-[var(--success)] tabular-nums mt-0.5">₹0</p>
+        </div>
+      </div>
+
+      <!-- Category Breakdown Bar -->
+      <div id="breakdown-card" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-medium text-[var(--foreground)]">Category Breakdown</span>
+          <span id="breakdown-month-tag" class="text-[var(--muted-foreground)]">December 2026</span>
+        </div>
+        <div id="breakdown-bar" class="h-2.5 w-full rounded-full overflow-hidden flex bg-[var(--background)]"></div>
+        <div id="breakdown-legend" class="flex flex-wrap gap-x-4 gap-y-1 text-xs"></div>
+      </div>
+
+      <!-- Batch Export Bar -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-export-zip" type="button"
+            class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span id="btn-export-zip-text">Download Month Pack (ZIP)</span>
+          </button>
+          <button id="btn-export-csv" type="button"
+            class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] text-xs font-medium transition">
+            Export CSV
+          </button>
+          <button id="btn-copy-summary" type="button"
+            class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] text-xs font-medium transition">
+            Copy Text Summary
+          </button>
+        </div>
+        <button id="btn-mark-all-submitted" type="button"
+          class="text-xs font-medium text-[var(--link)] hover:underline whitespace-nowrap">
+          Mark month as submitted
+        </button>
+      </div>
+
+      <!-- Progress Bar for ZIP generation -->
+      <div id="zip-progress-wrap" class="hidden rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 space-y-1.5">
+        <div class="flex items-center justify-between text-xs">
+          <span id="zip-progress-label" class="font-medium text-[var(--foreground)]">Building PDFs…</span>
+          <span id="zip-progress-pct" class="tabular-nums text-[var(--muted-foreground)]">0%</span>
+        </div>
+        <div class="h-2 w-full rounded-full bg-[var(--background)] overflow-hidden">
+          <div id="zip-progress-bar" class="h-full bg-[var(--primary)] transition-all duration-150" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Search & Filter Bar -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative flex-1 min-w-[180px]">
+          <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="filter-search" type="search" placeholder="Search route, vendor, note…"
+            class="w-full pl-9 pr-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] text-xs" />
+        </div>
+        <select id="filter-status" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs">
+          <option value="all">All statuses</option>
+          <option value="pending">Pending only</option>
+          <option value="submitted">Submitted only</option>
+        </select>
+        <select id="filter-category" class="px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs">
+          <option value="all">All categories</option>
+        </select>
+      </div>
+
+      <!-- Claims List -->
+      <div id="claims-list" class="space-y-2.5"></div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl py-10 px-4 text-center space-y-3">
+        <div class="w-12 h-12 mx-auto rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] flex items-center justify-center">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+        </div>
+        <div>
+          <h3 id="empty-title" class="text-sm font-semibold text-[var(--foreground)]">No claims saved for December 2026</h3>
+          <p class="text-xs text-[var(--muted-foreground)] max-w-sm mx-auto mt-1">Upload a PhonePe screenshot and ticket photo in <strong>New Claim</strong> — every claim stays neatly organized here until month-end.</p>
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button id="btn-empty-add" type="button" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition">Add First Claim</button>
+          <button id="btn-load-samples" type="button" class="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-medium hover:bg-[var(--secondary)] transition">Load 2 Sample Claims to Test</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SETTINGS & BACKUP ==================== -->
+    <section id="panel-settings" class="hidden space-y-4 fade-in">
+      <!-- Filename Templates -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">PDF Filename Format</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Choose a preset or customize how every merged PDF gets renamed automatically.</p>
+        </div>
+
+        <div id="template-presets" class="grid grid-cols-1 md:grid-cols-3 gap-2.5"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+          <div class="space-y-1.5">
+            <label for="tpl-travel" class="text-xs font-medium text-[var(--foreground)] block">Travel Template (Bus, Auto/Cab, Metro/Train)</label>
+            <input id="tpl-travel" type="text"
+              class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-mono" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="tpl-other" class="text-xs font-medium text-[var(--foreground)] block">Other Bills Template (Food, Stay, Other)</label>
+            <input id="tpl-other" type="text"
+              class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-mono" />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <p class="text-xs text-[var(--muted-foreground)]">Available placeholders (click to copy):</p>
+          <div id="token-chips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+          <span class="text-xs font-medium text-[var(--muted-foreground)]">Example Output</span>
+          <p id="settings-tpl-preview-travel" class="text-xs font-mono text-[var(--foreground)] break-all"></p>
+          <p id="settings-tpl-preview-other" class="text-xs font-mono text-[var(--muted-foreground)] break-all"></p>
+        </div>
+      </div>
+
+      <!-- PDF Options -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">PDF Layout &amp; Quality</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Tune how images are arranged and compressed so uploads stay under portal size limits.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <label for="opt-order" class="text-xs font-medium text-[var(--foreground)] block">Default Page Order</label>
+            <select id="opt-order" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs">
+              <option value="bill-first">Page 1: Bill / Ticket → Page 2: Payment Screenshot</option>
+              <option value="payment-first">Page 1: Payment Screenshot → Page 2: Bill / Ticket</option>
+            </select>
+          </div>
+          <div class="space-y-1.5">
+            <label for="opt-pagesize" class="text-xs font-medium text-[var(--foreground)] block">PDF Page Size</label>
+            <select id="opt-pagesize" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs">
+              <option value="a4">A4 Portrait (Best for portals &amp; printing)</option>
+              <option value="fit">Fit to Image Dimensions</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <label for="opt-quality" class="font-medium text-[var(--foreground)]">Image Compression Quality</label>
+              <span id="opt-quality-val" class="font-mono tabular-nums text-[var(--muted-foreground)]">82%</span>
+            </div>
+            <input id="opt-quality" type="range" min="55" max="95" step="1" value="82" class="w-full accent-[var(--primary)]" />
+            <p class="text-xs text-[var(--muted-foreground)]">Higher = sharper text; lower = smaller PDF size.</p>
+          </div>
+          <label class="flex items-start gap-2.5 text-xs text-[var(--foreground)] cursor-pointer select-none pt-1">
+            <input id="opt-header" type="checkbox" class="accent-[var(--primary)] w-4 h-4 mt-0.5 rounded shrink-0" />
+            <span>
+              <strong>Include clean header strip on PDF pages</strong><br />
+              <span class="text-[var(--muted-foreground)]">Prints title, ₹ amount, date, and page label (e.g., "Bill / Ticket") above each image.</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Put on Phone Home Screen -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Install ClaimSnap on Your Phone</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Add it to your Home Screen like a regular app — works even offline once opened.</p>
+        </div>
+        <div id="install-prompt-wrap" class="hidden">
+          <button id="btn-install-pwa" type="button"
+            class="px-4 py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-xs font-semibold transition">
+            Install ClaimSnap App on Phone
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+            <p class="font-semibold text-[var(--foreground)]">Android (Chrome)</p>
+            <p class="text-[var(--muted-foreground)]">Tap <strong>⋮ Menu</strong> (top right) → <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
+          </div>
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1">
+            <p class="font-semibold text-[var(--foreground)]">iPhone (Safari)</p>
+            <p class="text-[var(--muted-foreground)]">Tap the <strong>Share icon</strong> → <strong>Add to Home Screen</strong> → <strong>Add</strong>.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-download-self" type="button"
+            class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] text-xs font-medium transition">
+            Save Offline Copy (.html)
+          </button>
+          <span class="text-xs text-[var(--muted-foreground)]">All receipts stay privately on your phone.</span>
+        </div>
+      </div>
+
+      <!-- Backup & Restore -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Backup &amp; Device Storage</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Everything is stored privately in this browser — export a backup before clearing browser data or switching devices.</p>
+          </div>
+          <span id="storage-usage-pill" class="px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-mono tabular-nums">0 MB used</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button id="btn-export-backup" type="button"
+            class="px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 text-xs font-medium transition">
+            Export Full Backup (.json)
+          </button>
+          <label class="relative px-4 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] text-xs font-medium transition cursor-pointer overflow-hidden inline-flex items-center">
+            <input id="input-import-backup" type="file" accept="application/json,.json" class="file-overlay-input" aria-label="Import backup JSON" />
+            Import Backup (.json)
+          </label>
+          <button id="btn-clear-all" type="button"
+            class="ml-auto px-3 py-2 rounded-lg border border-[var(--error)]/40 text-[var(--error)] hover:bg-[var(--error)]/10 text-xs font-medium transition">
+            Clear All Data
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Preview Modal -->
+  <div id="preview-modal" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-xl">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h3 id="modal-title" class="text-sm font-semibold text-[var(--foreground)] truncate">PDF Preview</h3>
+          <p id="modal-subtitle" class="text-xs font-mono text-[var(--muted-foreground)] truncate">—</p>
+        </div>
+        <button id="modal-close" type="button" class="p-1.5 rounded-lg hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition" aria-label="Close modal">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="modal-body" class="p-4 overflow-y-auto space-y-4 bg-[var(--background)]"></div>
+      <div id="modal-footer" class="px-4 py-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+        <span id="modal-size-info" class="text-xs text-[var(--muted-foreground)] tabular-nums">—</span>
+        <div class="flex items-center gap-2">
+          <button id="modal-open-tab" type="button" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] text-xs font-medium transition">Open PDF</button>
+          <button id="modal-download" type="button" class="px-4 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 text-xs font-medium transition">Download Renamed PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Lightbox Modal -->
+  <div id="lightbox-modal" class="hidden fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+    <button id="lightbox-close" type="button" class="fixed top-4 right-4 px-3 py-1.5 rounded-lg bg-[var(--card)] text-[var(--foreground)] text-xs font-medium border border-[var(--border)]">Close</button>
+    <img id="lightbox-img" alt="Full size preview" class="max-h-[90vh] max-w-[92vw] object-contain rounded-lg" />
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // ==================== CONSTANTS & DEFAULTS ====================
+    const DB_NAME = "claimsnap_db_v1";
+    const DB_VERSION = 1;
+    const STORE_CLAIMS = "claims";
+    const SETTINGS_KEY = "claimsnap_settings_v1";
+
+    const CATEGORIES = [
+      { id: "bus", label: "Bus", isTravel: true, color: "var(--chart-1)" },
+      { id: "cab", label: "Auto / Cab", isTravel: true, color: "var(--chart-2)" },
+      { id: "train", label: "Metro / Train", isTravel: true, color: "var(--chart-3)" },
+      { id: "food", label: "Food", isTravel: false, color: "var(--chart-4)" },
+      { id: "stay", label: "Stay / Hotel", isTravel: false, color: "var(--chart-5)" },
+      { id: "other", label: "Other", isTravel: false, color: "var(--chart-6)" }
+    ];
+
+    const PRESETS = [
+      {
+        id: "standard",
+        name: "Readable (Your Example)",
+        desc: "Route first, amount, then date",
+        travel: "Travel from {from} to {to} - Rs {amount} - {date}",
+        other: "{category} - {desc} - Rs {amount} - {date}"
+      },
+      {
+        id: "date-first",
+        name: "Date-First (Auto Sort)",
+        desc: "Keeps month folder chronological",
+        travel: "{isoDate} - {category} {from} to {to} - Rs {amount}",
+        other: "{isoDate} - {category} - {desc} - Rs {amount}"
+      },
+      {
+        id: "compact",
+        name: "Compact",
+        desc: "Short filenames for strict portals",
+        travel: "{dateShort}_{from}-{to}_Rs{amount}",
+        other: "{dateShort}_{category}_{desc}_Rs{amount}"
+      }
+    ];
+
+    const TOKENS = ["{from}", "{to}", "{desc}", "{category}", "{amount}", "{date}", "{dateShort}", "{isoDate}", "{method}"];
+
+    const DEFAULT_SETTINGS = {
+      travelTemplate: PRESETS[0].travel,
+      otherTemplate: PRESETS[0].other,
+      defaultOrder: "bill-first", // "bill-first" | "payment-first"
+      pageSize: "a4", // "a4" | "fit"
+      quality: 0.82,
+      includeHeader: true
+    };
+
+    const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+    // ==================== STATE ====================
+    let settings = loadSettings();
+    let claims = [];
+    let useMemoryOnly = false;
+    let db = null;
+
+    const todayIso = getLocalIsoDate(new Date());
+    let activeMonth = todayIso.slice(0, 7); // "YYYY-MM"
+    let activeTab = "new";
+    let editingId = null;
+
+    // Draft form state
+    let draftCategory = "bus";
+    let draftOrder = settings.defaultOrder;
+    let draftPhotos = {
+      payment: null, // { dataUrl, width, height, sizeBytes, name }
+      bill: null,
+      extras: [] // [{ id, label, dataUrl, width, height, sizeBytes, name }]
+    };
+
+    let clearConfirmTimer = null;
+    let clearArmed = false;
+    const rowDeleteArmed = new Set();
+    let currentModalPdf = null; // { blob, filename, url }
+
+    // ==================== HELPERS ====================
+    function getLocalIsoDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function formatMonthLabel(ym, long = false) {
+      const [y, m] = ym.split("-").map(Number);
+      const name = long ? MONTHS_LONG[m - 1] : MONTHS_SHORT[m - 1];
+      return `${name} ${y}`;
+    }
+
+    function shiftMonth(ym, delta) {
+      const [y, m] = ym.split("-").map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function formatDisplayDate(iso) {
+      if (!iso) return "";
+      const [y, m, d] = iso.split("-").map(Number);
+      if (!y || !m || !d) return iso;
+      return `${d} ${MONTHS_SHORT[m - 1]} ${y}`;
+    }
+
+    function formatShortDate(iso) {
+      if (!iso) return "";
+      const [y, m, d] = iso.split("-").map(Number);
+      if (!y || !m || !d) return iso;
+      return `${String(d).padStart(2, "0")}${MONTHS_SHORT[m - 1]}${String(y).slice(-2)}`;
+    }
+
+    function formatAmountPlain(val) {
+      const num = Number(val);
+      if (!Number.isFinite(num) || num <= 0) return "0";
+      return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.?0+$/, "");
+    }
+
+    function formatINR(val) {
+      const num = Number(val) || 0;
+      return "₹" + num.toLocaleString("en-IN", {
+        minimumFractionDigits: Number.isInteger(num) ? 0 : 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function sanitizeFilenamePart(str) {
+      return String(str || "")
+        .replace(/[\/\\:*?"<>|]/g, "-")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function getCategoryMeta(id) {
+      return CATEGORIES.find(c => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
+    }
+
+    function buildFilename(entry, customSettings = settings) {
+      const cat = getCategoryMeta(entry.category);
+      const tpl = cat.isTravel ? customSettings.travelTemplate : customSettings.otherTemplate;
+      const fromVal = (entry.from || "").trim() || (cat.isTravel ? "Origin" : "");
+      const toVal = (entry.to || "").trim() || (cat.isTravel ? "Destination" : "");
+      const descVal = (entry.desc || "").trim() || (cat.isTravel ? `${fromVal} to ${toVal}` : cat.label);
+
+      const map = {
+        "{from}": fromVal,
+        "{to}": toVal,
+        "{desc}": descVal,
+        "{category}": cat.label,
+        "{amount}": formatAmountPlain(entry.amount),
+        "{date}": formatDisplayDate(entry.date || todayIso),
+        "{dateShort}": formatShortDate(entry.date || todayIso),
+        "{isoDate}": entry.date || todayIso,
+        "{method}": entry.method || "PhonePe"
+      };
+
+      let out = tpl;
+      for (const [k, v] of Object.entries(map)) {
+        out = out.split(k).join(sanitizeFilenamePart(v));
+      }
+      out = out.replace(/[\/\\:*?"<>|]/g, "-").replace(/\s*-\s*-\s*/g, " - ").replace(/\s+/g, " ").trim();
+      out = out.replace(/^[.\-\s]+|[.\-\s]+$/g, "");
+      if (!out) out = `Reimbursement - ${entry.date || todayIso}`;
+      if (!out.toLowerCase().endsWith(".pdf")) out += ".pdf";
+      return out;
+    }
+
+    function getEntryTitle(entry) {
+      const cat = getCategoryMeta(entry.category);
+      if (cat.isTravel) {
+        const from = (entry.from || "").trim();
+        const to = (entry.to || "").trim();
+        if (from && to) return `${from} → ${to}`;
+        return from || to || `${cat.label} Travel`;
+      }
+      return (entry.desc || "").trim() || cat.label;
+    }
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      } catch (_) {}
+      return { ...DEFAULT_SETTINGS };
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      } catch (_) {}
+    }
+
+    function uid() {
+      return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return "0 KB";
+      if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function showToast(msg, type = "info") {
+      const root = document.getElementById("toast-root");
+      const el = document.createElement("div");
+      const borderColor = type === "error" ? "border-[var(--error)]/50"
+        : type === "success" ? "border-[var(--success)]/50"
+        : type === "warning" ? "border-[var(--warning)]/50"
+        : "border-[var(--border)]";
+      const dotColor = type === "error" ? "bg-[var(--error)]"
+        : type === "success" ? "bg-[var(--success)]"
+        : type === "warning" ? "bg-[var(--warning)]"
+        : "bg-[var(--primary)]";
+      el.className = `toast-enter pointer-events-auto rounded-lg border ${borderColor} bg-[var(--card)] text-[var(--foreground)] shadow-lg px-3.5 py-2 text-xs font-medium flex items-center gap-2 max-w-full`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span><span class="truncate">${escapeHtml(msg)}</span>`;
+      root.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 180ms ease";
+        setTimeout(() => el.remove(), 200);
+      }, 2800);
+    }
+
+    // ==================== INDEXEDDB STORAGE ====================
+    function initDB() {
+      return new Promise(resolve => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        const fallbackMemory = () => {
+          useMemoryOnly = true;
+          document.getElementById("storage-warning").classList.remove("hidden");
+          done();
+        };
+        const timer = setTimeout(fallbackMemory, 600);
+
+        if (!window.indexedDB) {
+          return fallbackMemory();
+        }
+        try {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = e => {
+            const d = e.target.result;
+            if (!d.objectStoreNames.contains(STORE_CLAIMS)) {
+              d.createObjectStore(STORE_CLAIMS, { keyPath: "id" });
+            }
+          };
+          req.onsuccess = e => {
+            if (settled) return;
+            db = e.target.result;
+            loadAllClaimsFromDB().then(done);
+          };
+          req.onerror = fallbackMemory;
+          req.onblocked = fallbackMemory;
+        } catch (_) {
+          fallbackMemory();
+        }
+      });
+    }
+
+    function loadAllClaimsFromDB() {
+      return new Promise(resolve => {
+        if (!db) return resolve();
+        try {
+          const tx = db.transaction(STORE_CLAIMS, "readonly");
+          const store = tx.objectStore(STORE_CLAIMS);
+          const req = store.getAll();
+          req.onsuccess = () => {
+            claims = (req.result || []).sort((a, b) => {
+              const dc = (b.date || "").localeCompare(a.date || "");
+              return dc !== 0 ? dc : (b.createdAt || 0) - (a.createdAt || 0);
+            });
+            resolve();
+          };
+          req.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+
+    function putClaim(claim) {
+      return new Promise((resolve, reject) => {
+        const idx = claims.findIndex(c => c.id === claim.id);
+        if (idx >= 0) claims[idx] = claim;
+        else claims.unshift(claim);
+        claims.sort((a, b) => {
+          const dc = (b.date || "").localeCompare(a.date || "");
+          return dc !== 0 ? dc : (b.createdAt || 0) - (a.createdAt || 0);
+        });
+        if (useMemoryOnly || !db) return resolve();
+        try {
+          const tx = db.transaction(STORE_CLAIMS, "readwrite");
+          tx.objectStore(STORE_CLAIMS).put(claim);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        } catch (err) {
+          useMemoryOnly = true;
+          document.getElementById("storage-warning").classList.remove("hidden");
+          resolve();
+        }
+      });
+    }
+
+    function deleteClaimById(id) {
+      return new Promise(resolve => {
+        claims = claims.filter(c => c.id !== id);
+        if (useMemoryOnly || !db) return resolve();
+        try {
+          const tx = db.transaction(STORE_CLAIMS, "readwrite");
+          tx.objectStore(STORE_CLAIMS).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+
+    function clearAllClaimsDB() {
+      return new Promise(resolve => {
+        claims = [];
+        if (useMemoryOnly || !db) return resolve();
+        try {
+          const tx = db.transaction(STORE_CLAIMS, "readwrite");
+          tx.objectStore(STORE_CLAIMS).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) {
+          resolve();
+        }
+      });
+    }
+
+    // ==================== IMAGE PROCESSING ====================
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Could not decode image"));
+        img.src = src;
+      });
+    }
+
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("Could not read file"));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function compressImageFile(file, quality = settings.quality, maxDim = 1600) {
+      const rawUrl = await readFileAsDataUrl(file);
+      const img = await loadImage(rawUrl);
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      w = Math.max(1, Math.round(w * scale));
+      h = Math.max(1, Math.round(h * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      const sizeBytes = Math.round((dataUrl.length - dataUrl.indexOf(",") - 1) * 0.75);
+      return { dataUrl, width: w, height: h, sizeBytes, name: file.name || "photo.jpg" };
+    }
+
+    async function rotatePhotoObj(photoObj, quality = settings.quality) {
+      const img = await loadImage(photoObj.dataUrl);
+      const canvas = document.createElement("canvas");
+      canvas.width = img.naturalHeight || img.height;
+      canvas.height = img.naturalWidth || img.width;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      const sizeBytes = Math.round((dataUrl.length - dataUrl.indexOf(",") - 1) * 0.75);
+      return { ...photoObj, dataUrl, width: canvas.width, height: canvas.height, sizeBytes };
+    }
+
+    function dataUrlToUint8Array(dataUrl) {
+      const base64 = dataUrl.split(",")[1];
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    // ==================== PURE-JS PDF 1.4 BUILDER ====================
+    async function renderPageCanvasForPdf(photoObj, meta) {
+      const a4 = settings.pageSize !== "fit";
+      const headerOn = Boolean(meta.includeHeader);
+      const quality = settings.quality || 0.82;
+      const img = await loadImage(photoObj.dataUrl);
+
+      if (!a4 && !headerOn) {
+        return {
+          dataUrl: photoObj.dataUrl,
+          bytes: dataUrlToUint8Array(photoObj.dataUrl),
+          widthPx: photoObj.width,
+          heightPx: photoObj.height
+        };
+      }
+
+      // Render crisp printable page at ~150 DPI for A4 (1240 x 1754 px)
+      const PAGE_W = a4 ? 1240 : Math.min(1600, Math.max(820, photoObj.width));
+      const HEADER_H = headerOn ? 92 : 0;
+      const PAD = a4 ? 42 : 24;
+      const availW = PAGE_W - PAD * 2;
+
+      let PAGE_H;
+      if (a4) {
+        PAGE_H = 1754;
+      } else {
+        const fitH = Math.round(photoObj.height * (availW / photoObj.width));
+        PAGE_H = HEADER_H + PAD * 2 + fitH;
+      }
+      const availH = PAGE_H - HEADER_H - PAD * 2;
+
+      const canvas = document.createElement("canvas");
+      canvas.width = PAGE_W;
+      canvas.height = PAGE_H;
+      const ctx = canvas.getContext("2d");
+
+      // White paper background
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+      if (headerOn) {
+        ctx.fillStyle = "#F4F6F8";
+        ctx.fillRect(0, 0, PAGE_W, HEADER_H);
+        ctx.fillStyle = "#E2E8F0";
+        ctx.fillRect(0, HEADER_H - 2, PAGE_W, 2);
+
+        const titleText = `${meta.catLabel}  ·  ${meta.title}`;
+        const rightText = `${formatINR(meta.amount)}`;
+        ctx.font = "600 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillStyle = "#0F172A";
+        ctx.textBaseline = "middle";
+
+        // Truncate title if too long
+        const maxTitleW = PAGE_W - 280;
+        let shownTitle = titleText;
+        while (ctx.measureText(shownTitle).width > maxTitleW && shownTitle.length > 6) {
+          shownTitle = shownTitle.slice(0, -2) + "…";
+        }
+        ctx.fillText(shownTitle, 38, 34);
+
+        ctx.textAlign = "right";
+        ctx.font = "700 30px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(rightText, PAGE_W - 38, 34);
+
+        ctx.textAlign = "left";
+        ctx.font = "400 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillStyle = "#475569";
+        const subLeft = `${formatDisplayDate(meta.date)}  ·  Paid via ${meta.method}${meta.note ? "  ·  " + meta.note : ""}`;
+        let shownSub = subLeft;
+        const maxSubW = PAGE_W - 320;
+        while (ctx.measureText(shownSub).width > maxSubW && shownSub.length > 6) {
+          shownSub = shownSub.slice(0, -2) + "…";
+        }
+        ctx.fillText(shownSub, 38, 67);
+
+        ctx.textAlign = "right";
+        ctx.fillText(`Page ${meta.pageNum} of ${meta.totalPages}  ·  ${meta.label}`, PAGE_W - 38, 67);
+        ctx.textAlign = "left";
+      }
+
+      // Draw photo centered with aspect ratio preserved + subtle hairline border
+      const scale = Math.min(availW / img.naturalWidth, availH / img.naturalHeight);
+      const drawW = Math.round(img.naturalWidth * scale);
+      const drawH = Math.round(img.naturalHeight * scale);
+      const drawX = Math.round((PAGE_W - drawW) / 2);
+      const drawY = Math.round(HEADER_H + PAD + (availH - drawH) / 2);
+
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(drawX - 1, drawY - 1, drawW + 2, drawH + 2);
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      return {
+        dataUrl,
+        bytes: dataUrlToUint8Array(dataUrl),
+        widthPx: PAGE_W,
+        heightPx: PAGE_H
+      };
+    }
+
+    function assemblePdfFromJpegPages(pages) {
+      const a4 = settings.pageSize !== "fit";
+      const A4_W = 595.28;
+      const A4_H = 841.89;
+      const enc = new TextEncoder();
+      const chunks = [];
+      let offset = 0;
+      const offsets = [0];
+
+      const pushBytes = u8 => { chunks.push(u8); offset += u8.length; };
+      const pushStr = s => pushBytes(enc.encode(s));
+      const startObj = id => { offsets[id] = offset; pushStr(`${id} 0 obj\n`); };
+      const endObj = () => pushStr(`\nendobj\n`);
+
+      pushBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+
+      const pageCount = pages.length;
+      const kidsIds = [];
+      for (let i = 0; i < pageCount; i++) kidsIds.push(3 + i * 3);
+
+      startObj(1);
+      pushStr(`<< /Type /Catalog /Pages 2 0 R >>`);
+      endObj();
+
+      startObj(2);
+      pushStr(`<< /Type /Pages /Count ${pageCount} /Kids [${kidsIds.map(id => id + " 0 R").join(" ")}] >>`);
+      endObj();
+
+      for (let i = 0; i < pageCount; i++) {
+        const p = pages[i];
+        const pageObjId = 3 + i * 3;
+        const imgObjId = pageObjId + 1;
+        const contentObjId = pageObjId + 2;
+
+        let pageW = A4_W, pageH = A4_H, drawW = A4_W, drawH = A4_H, drawX = 0, drawY = 0;
+        if (a4) {
+          const scale = Math.min(A4_W / p.widthPx, A4_H / p.heightPx);
+          drawW = p.widthPx * scale;
+          drawH = p.heightPx * scale;
+          drawX = (A4_W - drawW) / 2;
+          drawY = (A4_H - drawH) / 2;
+        } else {
+          pageW = p.widthPx * 0.5;
+          pageH = p.heightPx * 0.5;
+          drawW = pageW;
+          drawH = pageH;
+        }
+
+        const contentStr = `q\n${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${drawX.toFixed(2)} ${drawY.toFixed(2)} cm\n/Im${i} Do\nQ\n`;
+        const contentBytes = enc.encode(contentStr);
+
+        startObj(pageObjId);
+        pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Resources << /XObject << /Im${i} ${imgObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>`);
+        endObj();
+
+        startObj(imgObjId);
+        pushStr(`<< /Type /XObject /Subtype /Image /Width ${p.widthPx} /Height ${p.heightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);
+        pushBytes(p.bytes);
+        pushStr(`\nendstream`);
+        endObj();
+
+        startObj(contentObjId);
+        pushStr(`<< /Length ${contentBytes.length} >>\nstream\n`);
+        pushBytes(contentBytes);
+        pushStr(`endstream`);
+        endObj();
+      }
+
+      const totalObjs = 2 + pageCount * 3;
+      const xrefOffset = offset;
+      pushStr(`xref\n0 ${totalObjs + 1}\n`);
+      pushStr(`0000000000 65535 f \n`);
+      for (let i = 1; i <= totalObjs; i++) {
+        pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
+      }
+      pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+      const out = new Uint8Array(offset);
+      let pos = 0;
+      for (const c of chunks) { out.set(c, pos); pos += c.length; }
+      return out;
+    }
+
+    function getOrderedPhotos(entry) {
+      const list = [];
+      const bill = entry.photos?.bill ? { ...entry.photos.bill, label: "Bill / Ticket" } : null;
+      const pay = entry.photos?.payment ? { ...entry.photos.payment, label: `Payment (${entry.method || "PhonePe"})` } : null;
+      const order = entry.pageOrder || settings.defaultOrder;
+      if (order === "payment-first") {
+        if (pay) list.push(pay);
+        if (bill) list.push(bill);
+      } else {
+        if (bill) list.push(bill);
+        if (pay) list.push(pay);
+      }
+      (entry.photos?.extras || []).forEach((ex, i) => {
+        list.push({ ...ex, label: ex.label || `Attachment ${i + 1}` });
+      });
+      return list;
+    }
+
+    function renderVoucherCanvasForPdf(entry) {
+      const cat = getCategoryMeta(entry.category);
+      const PAGE_W = 1240;
+      const PAGE_H = 1754;
+      const canvas = document.createElement("canvas");
+      canvas.width = PAGE_W;
+      canvas.height = PAGE_H;
+      const ctx = canvas.getContext("2d");
+
+      // Crisp white paper
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+      // Top brand bar
+      ctx.fillStyle = "#1E3A8A";
+      ctx.fillRect(0, 0, PAGE_W, 18);
+
+      // Outer receipt card
+      ctx.strokeStyle = "#CBD5E1";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(86, 110, PAGE_W - 172, 1120);
+
+      // Title
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "700 44px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("EXPENSE VOUCHER", 140, 210);
+
+      ctx.fillStyle = "#64748B";
+      ctx.font = "500 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("SELF-DECLARED CLAIM · NO BILL / SCREENSHOT ATTACHED", 140, 258);
+
+      // Amount highlight badge
+      ctx.fillStyle = "#EFF6FF";
+      ctx.fillRect(140, 310, PAGE_W - 280, 150);
+      ctx.strokeStyle = "#BFDBFE";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(140, 310, PAGE_W - 280, 150);
+
+      ctx.fillStyle = "#1E40AF";
+      ctx.font = "600 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("CLAIM AMOUNT", 180, 362);
+      ctx.font = "700 58px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(formatINR(entry.amount), 180, 428);
+
+      // Details table
+      const rows = [
+        ["Category", cat.label],
+        [cat.isTravel ? "Route (From → To)" : "Description", getEntryTitle(entry)],
+        ["Expense Date", formatDisplayDate(entry.date || todayIso)],
+        ["Payment Mode", entry.method || "Cash"],
+        ["Status", entry.status === "submitted" ? "Submitted" : "Pending Submission"],
+        ["Short Note", entry.note || "—"]
+      ];
+      let y = 550;
+      rows.forEach(([k, v], idx) => {
+        if (idx > 0) {
+          ctx.strokeStyle = "#E2E8F0";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(140, y - 48);
+          ctx.lineTo(PAGE_W - 140, y - 48);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#64748B";
+        ctx.font = "500 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(k, 140, y);
+
+        ctx.fillStyle = "#0F172A";
+        ctx.font = "600 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        let val = String(v);
+        const maxW = PAGE_W - 560;
+        while (ctx.measureText(val).width > maxW && val.length > 6) val = val.slice(0, -2) + "…";
+        ctx.fillText(val, 440, y);
+        y += 92;
+      });
+
+      // Declaration note
+      ctx.fillStyle = "#F8FAFC";
+      ctx.fillRect(140, 1085, PAGE_W - 280, 95);
+      ctx.strokeStyle = "#E2E8F0";
+      ctx.strokeRect(140, 1085, PAGE_W - 280, 95);
+      ctx.fillStyle = "#475569";
+      ctx.font = "400 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("Declared as a genuine work expense (cash or small bill without receipt photo).", 170, 1140);
+
+      // Footer filename
+      ctx.fillStyle = "#94A3B8";
+      ctx.font = "400 18px monospace";
+      const fname = buildFilename(entry);
+      let shownFname = fname;
+      while (ctx.measureText(shownFname).width > PAGE_W - 180 && shownFname.length > 10) shownFname = shownFname.slice(0, -2) + "…";
+      ctx.fillText(`File: ${shownFname}`, 86, 1680);
+
+      const dataUrl = canvas.toDataURL("image/jpeg", settings.quality || 0.85);
+      return {
+        dataUrl,
+        bytes: dataUrlToUint8Array(dataUrl),
+        widthPx: PAGE_W,
+        heightPx: PAGE_H
+      };
+    }
+
+    async function generateClaimPdf(entry) {
+      const ordered = getOrderedPhotos(entry);
+      const cat = getCategoryMeta(entry.category);
+      const renderedPages = [];
+      if (ordered.length === 0) {
+        renderedPages.push(renderVoucherCanvasForPdf(entry));
+      } else {
+        for (let i = 0; i < ordered.length; i++) {
+          const page = await renderPageCanvasForPdf(ordered[i], {
+            catLabel: cat.label,
+            title: getEntryTitle(entry),
+            amount: entry.amount,
+            date: entry.date,
+            method: entry.method || "PhonePe",
+            note: entry.note || "",
+            label: ordered[i].label,
+            pageNum: i + 1,
+            totalPages: ordered.length,
+            includeHeader: entry.includeHeader !== undefined ? entry.includeHeader : settings.includeHeader
+          });
+          renderedPages.push(page);
+        }
+      }
+      const pdfBytes = assemblePdfFromJpegPages(renderedPages);
+      const blob = new Blob([pdfBytes], { type: "application/pdf" });
+      const filename = buildFilename(entry);
+      return { blob, bytes: pdfBytes, filename, renderedPages };
+    }
+
+    // ==================== PURE-JS ZIP BUILDER (STORE + UTF-8) ====================
+    const CRC_TABLE = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC_TABLE[i] = c >>> 0;
+    }
+    function crc32(bytes) {
+      let c = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    }
+    function dosDateTime(date = new Date()) {
+      const y = Math.max(1980, date.getFullYear()) - 1980;
+      return {
+        dosDate: (y << 9) | ((date.getMonth() + 1) << 5) | date.getDate(),
+        dosTime: (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2)
+      };
+    }
+    function buildZipBlob(files) {
+      const enc = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+      const { dosDate, dosTime } = dosDateTime();
+
+      for (const file of files) {
+        const nameBytes = enc.encode(file.name);
+        const data = file.bytes instanceof Uint8Array ? file.bytes : enc.encode(file.bytes);
+        const crc = crc32(data);
+
+        const lh = new Uint8Array(30 + nameBytes.length);
+        const lv = new DataView(lh.buffer);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint16(10, dosTime, true);
+        lv.setUint16(12, dosDate, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, data.length, true);
+        lv.setUint32(22, data.length, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+        lh.set(nameBytes, 30);
+        localParts.push(lh, data);
+
+        const ch = new Uint8Array(46 + nameBytes.length);
+        const cv = new DataView(ch.buffer);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, dosTime, true);
+        cv.setUint16(14, dosDate, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, data.length, true);
+        cv.setUint32(24, data.length, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+        ch.set(nameBytes, 46);
+        centralParts.push(ch);
+
+        offset += lh.length + data.length;
+      }
+
+      let centralSize = 0;
+      for (const c of centralParts) centralSize += c.length;
+      const eocd = new Uint8Array(22);
+      const ev = new DataView(eocd.buffer);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      return new Blob([...localParts, ...centralParts, eocd], { type: "application/zip" });
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    function buildMonthCsv(list) {
+      const csvCell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const header = ["Date", "Category", "Route / Description", "Amount (INR)", "Paid Via", "Status", "Note", "PDF Filename"];
+      const rows = list.map(c => [
+        c.date,
+        getCategoryMeta(c.category).label,
+        getEntryTitle(c),
+        formatAmountPlain(c.amount),
+        c.method || "PhonePe",
+        c.status === "submitted" ? "Submitted" : "Pending",
+        c.note || "",
+        buildFilename(c)
+      ]);
+      const total = list.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      rows.push(["", "", "TOTAL", formatAmountPlain(total), "", "", "", ""]);
+      return "\uFEFF" + [header, ...rows].map(r => r.map(csvCell).join(",")).join("\n");
+    }
+
+    // ==================== SAMPLE RECEIPT GENERATOR ====================
+    function makeSamplePhonePeImage(amount, merchant, dateStr, ref) {
+      const c = document.createElement("canvas");
+      c.width = 720; c.height = 1280;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#5F259F";
+      ctx.fillRect(0, 0, 720, 340);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 340, 720, 940);
+
+      // Success circle
+      ctx.fillStyle = "#16A34A";
+      ctx.beginPath(); ctx.arc(360, 140, 56, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 10; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(334, 142); ctx.lineTo(352, 160); ctx.lineTo(390, 122); ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "700 36px sans-serif";
+      ctx.fillText("Payment Successful", 360, 248);
+      ctx.font = "400 24px sans-serif";
+      ctx.fillStyle = "#E9D5FF";
+      ctx.fillText(dateStr, 360, 294);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#64748B"; ctx.font = "500 24px sans-serif";
+      ctx.fillText("PAID TO", 56, 420);
+      ctx.fillStyle = "#0F172A"; ctx.font = "700 34px sans-serif";
+      ctx.fillText(merchant, 56, 468);
+      ctx.textAlign = "right";
+      ctx.font = "700 44px sans-serif";
+      ctx.fillText(`₹${amount}`, 664, 468);
+
+      ctx.strokeStyle = "#E2E8F0"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(56, 520); ctx.lineTo(664, 520); ctx.stroke();
+
+      ctx.textAlign = "left";
+      const lines = [
+        ["UPI Transaction ID", ref],
+        ["Debited From", "State Bank of India •••• 4821"],
+        ["UTR", ref.slice(-10) + "91"],
+        ["Payment Mode", "PhonePe UPI"]
+      ];
+      lines.forEach((l, i) => {
+        const y = 590 + i * 95;
+        ctx.fillStyle = "#64748B"; ctx.font = "400 22px sans-serif"; ctx.fillText(l[0], 56, y);
+        ctx.fillStyle = "#0F172A"; ctx.font = "600 26px sans-serif"; ctx.fillText(l[1], 56, y + 36);
+      });
+
+      ctx.fillStyle = "#F8FAFC"; ctx.fillRect(56, 1020, 608, 150);
+      ctx.strokeStyle = "#CBD5E1"; ctx.strokeRect(56, 1020, 608, 150);
+      ctx.fillStyle = "#475569"; ctx.font = "500 22px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("Sample payment screenshot generated by ClaimSnap", 360, 1090);
+      ctx.fillText("Delete this sample anytime from Monthly Log", 360, 1128);
+
+      const dataUrl = c.toDataURL("image/jpeg", 0.85);
+      return { dataUrl, width: 720, height: 1280, sizeBytes: Math.round(dataUrl.length * 0.75), name: "sample_phonepe.jpg" };
+    }
+
+    function makeSampleTicketImage(title, route, amount, dateStr, ticketNo) {
+      const c = document.createElement("canvas");
+      c.width = 720; c.height = 960;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#F1F5F9"; ctx.fillRect(0, 0, 720, 960);
+      ctx.fillStyle = "#FFFBEB"; ctx.fillRect(70, 80, 580, 800);
+      ctx.strokeStyle = "#D6D3D1"; ctx.lineWidth = 3; ctx.strokeRect(70, 80, 580, 800);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#1E293B"; ctx.font = "700 34px monospace";
+      ctx.fillText(title, 360, 165);
+      ctx.font = "400 22px monospace"; ctx.fillStyle = "#475569";
+      ctx.fillText("SAMPLE PASSENGER TICKET", 360, 210);
+
+      ctx.strokeStyle = "#94A3B8"; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.moveTo(110, 250); ctx.lineTo(610, 250); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#334155"; ctx.font = "500 24px monospace";
+      ctx.fillText(`Ticket No : ${ticketNo}`, 115, 320);
+      ctx.fillText(`Date      : ${dateStr}`, 115, 370);
+      ctx.fillText(`Route     : ${route}`, 115, 420);
+      ctx.fillText(`Seats     : 1 Adult`, 115, 470);
+
+      ctx.strokeStyle = "#94A3B8"; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.moveTo(110, 535); ctx.lineTo(610, 535); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#0F172A"; ctx.font = "700 38px monospace";
+      ctx.fillText("TOTAL FARE", 115, 620);
+      ctx.textAlign = "right";
+      ctx.fillText(`Rs. ${amount}.00`, 605, 620);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#64748B"; ctx.font = "400 20px monospace";
+      ctx.fillText("Sample receipt for testing PDF merge & ZIP export", 360, 790);
+      ctx.fillText("Non-refundable demo ticket", 360, 825);
+
+      const dataUrl = c.toDataURL("image/jpeg", 0.85);
+      return { dataUrl, width: 720, height: 960, sizeBytes: Math.round(dataUrl.length * 0.75), name: "sample_ticket.jpg" };
+    }
+
+    async function loadSampleClaims() {
+      const d1Date = activeMonth === "2026-12" ? "2026-12-30" : getLastDayOfMonth(activeMonth);
+      const s1 = {
+        id: "sample-" + uid(),
+        category: "bus",
+        from: "Panjagutta",
+        to: "Kukatpally",
+        desc: "",
+        amount: 160,
+        date: d1Date,
+        method: "PhonePe",
+        note: "Client site visit",
+        status: "pending",
+        pageOrder: settings.defaultOrder,
+        includeHeader: settings.includeHeader,
+        createdAt: Date.now(),
+        photos: {
+          payment: makeSamplePhonePeImage(160, "TGSRTC Bus Booking", `${formatDisplayDate(d1Date)}, 09:14 AM`, "T261230091422881"),
+          bill: makeSampleTicketImage("TGSRTC EXPRESS", "Panjagutta to Kukatpally", 160, formatDisplayDate(d1Date), "HYD-84720"),
+          extras: []
+        }
+      };
+      const d2Day = activeMonth === "2026-12" ? "2026-12-28" : `${activeMonth}-18`;
+      const s2 = {
+        id: "sample-" + uid(),
+        category: "food",
+        from: "",
+        to: "",
+        desc: "Team lunch at Mehfil",
+        amount: 420,
+        date: d2Day,
+        method: "PhonePe",
+        note: "Lunch during field work",
+        status: "pending",
+        pageOrder: settings.defaultOrder,
+        includeHeader: settings.includeHeader,
+        createdAt: Date.now() - 1000,
+        photos: {
+          payment: makeSamplePhonePeImage(420, "Mehfil Restaurant", `${formatDisplayDate(d2Day)}, 01:42 PM`, "T261228134299012"),
+          bill: makeSampleTicketImage("MEHFIL BILL", "Working Lunch", 420, formatDisplayDate(d2Day), "INV-1093"),
+          extras: []
+        }
+      };
+      await putClaim(s1);
+      await putClaim(s2);
+      renderAll();
+      showToast("2 sample claims loaded — try Download PDF or Month Pack (ZIP)!", "success");
+    }
+
+    function getLastDayOfMonth(ym) {
+      const [y, m] = ym.split("-").map(Number);
+      const last = new Date(y, m, 0).getDate();
+      return `${y}-${String(m).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
+    }
+
+    // ==================== RENDERING ====================
+    function renderAll() {
+      renderHeader();
+      renderTabs();
+      renderCategoryChips();
+      renderPhotoSlots();
+      renderFilenamePreview();
+      renderPlacesDatalist();
+      renderMonthlyLog();
+      renderSettingsPanel();
+    }
+
+    function renderHeader() {
+      const monthClaims = claims.filter(c => (c.date || "").startsWith(activeMonth));
+      const total = monthClaims.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      document.getElementById("hdr-month-label").textContent = formatMonthLabel(activeMonth, false);
+      document.getElementById("hdr-total-pill").textContent = `${monthClaims.length} ${monthClaims.length === 1 ? "claim" : "claims"} · ${formatINR(total)}`;
+      document.getElementById("tab-log-badge").textContent = String(monthClaims.length);
+      document.getElementById("tab-new-label").textContent = editingId ? "Edit Claim" : "New Claim";
+    }
+
+    function renderTabs() {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const active = btn.dataset.tab === activeTab;
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+        btn.classList.toggle("border-[var(--primary)]", active);
+        btn.classList.toggle("text-[var(--foreground)]", active);
+        btn.classList.toggle("border-transparent", !active);
+        btn.classList.toggle("text-[var(--muted-foreground)]", !active);
+      });
+      document.getElementById("panel-new").classList.toggle("hidden", activeTab !== "new");
+      document.getElementById("panel-log").classList.toggle("hidden", activeTab !== "log");
+      document.getElementById("panel-settings").classList.toggle("hidden", activeTab !== "settings");
+    }
+
+    function renderCategoryChips() {
+      const wrap = document.getElementById("category-chips");
+      wrap.innerHTML = "";
+      CATEGORIES.forEach(cat => {
+        const active = cat.id === draftCategory;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = active
+          ? "px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] transition"
+          : "px-3 py-1.5 rounded-full text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition";
+        btn.textContent = cat.label;
+        btn.onclick = () => {
+          draftCategory = cat.id;
+          renderCategoryChips();
+          renderFilenamePreview();
+        };
+        wrap.appendChild(btn);
+      });
+
+      const isTravel = getCategoryMeta(draftCategory).isTravel;
+      document.getElementById("travel-fields").classList.toggle("hidden", !isTravel);
+      document.getElementById("desc-field-wrap").classList.toggle("hidden", isTravel);
+    }
+
+    function renderPhotoSlots() {
+      const slotBill = document.getElementById("slot-bill");
+      const slotPay = document.getElementById("slot-payment");
+      const container = document.getElementById("photo-slots");
+
+      // Reorder DOM visually so page 1 is always first
+      if (draftOrder === "payment-first") {
+        container.appendChild(slotPay);
+        container.appendChild(slotBill);
+        document.getElementById("order-badge-payment").textContent = "1";
+        document.getElementById("order-badge-payment").className = "inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold tabular-nums";
+        document.getElementById("order-badge-bill").textContent = "2";
+        document.getElementById("order-badge-bill").className = "inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-semibold tabular-nums";
+      } else {
+        container.appendChild(slotBill);
+        container.appendChild(slotPay);
+        document.getElementById("order-badge-bill").textContent = "1";
+        document.getElementById("order-badge-bill").className = "inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold tabular-nums";
+        document.getElementById("order-badge-payment").textContent = "2";
+        document.getElementById("order-badge-payment").className = "inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-semibold tabular-nums";
+      }
+
+      ["payment", "bill"].forEach(slot => {
+        const p = draftPhotos[slot];
+        document.getElementById(`${slot}-empty`).classList.toggle("hidden", Boolean(p));
+        document.getElementById(`${slot}-preview-wrap`).classList.toggle("hidden", !p);
+        if (p) {
+          document.getElementById(`${slot}-preview-img`).src = p.dataUrl;
+          document.getElementById(`${slot}-meta`).textContent = `${p.width}×${p.height} · ${formatBytes(p.sizeBytes)}`;
+        }
+      });
+
+      const extrasWrap = document.getElementById("extra-photos-list");
+      extrasWrap.innerHTML = "";
+      draftPhotos.extras.forEach((ex, i) => {
+        const card = document.createElement("div");
+        card.className = "rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5 flex items-center gap-3";
+        card.innerHTML = `
+          <img src="${ex.dataUrl}" alt="Extra attachment ${i + 1}" class="w-14 h-14 rounded object-cover border border-[var(--border)] cursor-zoom-in shrink-0" data-zoom="1" />
+          <div class="min-w-0 flex-1">
+            <p class="text-xs font-medium text-[var(--foreground)] truncate">Page ${getBasePhotoCount() + i + 1}: Extra Photo</p>
+            <p class="text-xs text-[var(--muted-foreground)]">${ex.width}×${ex.height} · ${formatBytes(ex.sizeBytes)}</p>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-extra-rotate="${ex.id}" class="px-2 py-1 rounded border border-[var(--border)] text-xs hover:bg-[var(--secondary)] text-[var(--foreground)]">Rotate</button>
+            <button type="button" data-extra-remove="${ex.id}" class="px-2 py-1 rounded border border-[var(--error)]/40 text-xs text-[var(--error)] hover:bg-[var(--error)]/10">Remove</button>
+          </div>`;
+        card.querySelector("[data-zoom]").onclick = () => openLightbox(ex.dataUrl);
+        card.querySelector("[data-extra-rotate]").onclick = async () => {
+          const idx = draftPhotos.extras.findIndex(x => x.id === ex.id);
+          if (idx >= 0) {
+            draftPhotos.extras[idx] = await rotatePhotoObj(draftPhotos.extras[idx]);
+            renderPhotoSlots();
+          }
+        };
+        card.querySelector("[data-extra-remove]").onclick = () => {
+          draftPhotos.extras = draftPhotos.extras.filter(x => x.id !== ex.id);
+          renderPhotoSlots();
+        };
+        extrasWrap.appendChild(card);
+      });
+
+      const totalPages = (draftPhotos.payment ? 1 : 0) + (draftPhotos.bill ? 1 : 0) + draftPhotos.extras.length;
+      document.getElementById("photo-count-hint").textContent = totalPages === 0
+        ? "No photos (voucher PDF)"
+        : `${totalPages} ${totalPages === 1 ? "page" : "pages"} ready`;
+    }
+
+    function getBasePhotoCount() {
+      return (draftPhotos.payment ? 1 : 0) + (draftPhotos.bill ? 1 : 0);
+    }
+
+    function collectDraftEntry() {
+      return {
+        id: editingId || uid(),
+        category: draftCategory,
+        from: document.getElementById("field-from").value.trim(),
+        to: document.getElementById("field-to").value.trim(),
+        desc: document.getElementById("field-desc").value.trim(),
+        amount: parseFloat(document.getElementById("field-amount").value) || 0,
+        date: document.getElementById("field-date").value || todayIso,
+        method: document.getElementById("field-method").value || "PhonePe",
+        note: document.getElementById("field-note").value.trim(),
+        status: editingId ? (claims.find(c => c.id === editingId)?.status || "pending") : "pending",
+        pageOrder: draftOrder,
+        includeHeader: document.getElementById("quick-header-toggle").checked,
+        createdAt: editingId ? (claims.find(c => c.id === editingId)?.createdAt || Date.now()) : Date.now(),
+        photos: {
+          payment: draftPhotos.payment,
+          bill: draftPhotos.bill,
+          extras: [...draftPhotos.extras]
+        }
+      };
+    }
+
+    function renderFilenamePreview() {
+      const entry = collectDraftEntry();
+      const cat = getCategoryMeta(entry.category);
+      const previewEntry = {
+        ...entry,
+        from: entry.from || "Panjagutta",
+        to: entry.to || "Kukatpally",
+        desc: entry.desc || "Client lunch",
+        amount: entry.amount > 0 ? entry.amount : 160
+      };
+      document.getElementById("filename-preview").textContent = buildFilename(previewEntry);
+    }
+
+    function renderPlacesDatalist() {
+      const places = new Set();
+      claims.forEach(c => {
+        if (c.from) places.add(c.from.trim());
+        if (c.to) places.add(c.to.trim());
+      });
+      const dl = document.getElementById("places-datalist");
+      dl.innerHTML = Array.from(places).sort().map(p => `<option value="${escapeHtml(p)}"></option>`).join("");
+    }
+
+    function renderMonthlyLog() {
+      const monthClaims = claims.filter(c => (c.date || "").startsWith(activeMonth));
+      const total = monthClaims.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const pending = monthClaims.filter(c => c.status !== "submitted").reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const submitted = total - pending;
+
+      document.getElementById("stat-total").textContent = formatINR(total);
+      document.getElementById("stat-count").textContent = String(monthClaims.length);
+      document.getElementById("stat-pending").textContent = formatINR(pending);
+      document.getElementById("stat-submitted").textContent = formatINR(submitted);
+      document.getElementById("empty-title").textContent = `No claims saved for ${formatMonthLabel(activeMonth, true)}`;
+      document.getElementById("breakdown-month-tag").textContent = formatMonthLabel(activeMonth, true);
+
+      // Breakdown bar
+      const breakdownCard = document.getElementById("breakdown-card");
+      if (monthClaims.length > 0 && total > 0) {
+        breakdownCard.classList.remove("hidden");
+        const sums = {};
+        monthClaims.forEach(c => {
+          sums[c.category] = (sums[c.category] || 0) + (Number(c.amount) || 0);
+        });
+        const bar = document.getElementById("breakdown-bar");
+        const legend = document.getElementById("breakdown-legend");
+        bar.innerHTML = "";
+        legend.innerHTML = "";
+        CATEGORIES.filter(cat => sums[cat.id] > 0).forEach(cat => {
+          const pct = (sums[cat.id] / total) * 100;
+          const seg = document.createElement("div");
+          seg.style.width = `${pct}%`;
+          seg.style.backgroundColor = cat.color;
+          seg.title = `${cat.label}: ${formatINR(sums[cat.id])} (${pct.toFixed(0)}%)`;
+          bar.appendChild(seg);
+
+          const item = document.createElement("span");
+          item.className = "inline-flex items-center gap-1.5 text-[var(--muted-foreground)] tabular-nums";
+          item.innerHTML = `<span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${cat.color}"></span><span class="text-[var(--foreground)] font-medium">${cat.label}</span> ${formatINR(sums[cat.id])}`;
+          legend.appendChild(item);
+        });
+      } else {
+        breakdownCard.classList.add("hidden");
+      }
+
+      // Filter category dropdown populate once or keep selection
+      const fCat = document.getElementById("filter-category");
+      const prevCat = fCat.value || "all";
+      fCat.innerHTML = `<option value="all">All categories</option>` +
+        CATEGORIES.map(cat => `<option value="${cat.id}">${cat.label}</option>`).join("");
+      fCat.value = prevCat;
+
+      const q = document.getElementById("filter-search").value.trim().toLowerCase();
+      const st = document.getElementById("filter-status").value;
+      const catFilter = fCat.value;
+
+      const filtered = monthClaims.filter(c => {
+        if (st === "pending" && c.status === "submitted") return false;
+        if (st === "submitted" && c.status !== "submitted") return false;
+        if (catFilter !== "all" && c.category !== catFilter) return false;
+        if (q) {
+          const hay = `${getEntryTitle(c)} ${c.note || ""} ${c.method || ""} ${buildFilename(c)}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const listEl = document.getElementById("claims-list");
+      const emptyEl = document.getElementById("empty-state");
+      listEl.innerHTML = "";
+
+      if (monthClaims.length === 0) {
+        emptyEl.classList.remove("hidden");
+        return;
+      }
+      emptyEl.classList.add("hidden");
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="bg-[var(--card)] border border-[var(--border)] rounded-xl py-8 text-center text-xs text-[var(--muted-foreground)]">No claims match your search/filter.</div>`;
+        return;
+      }
+
+      filtered.forEach(entry => {
+        const cat = getCategoryMeta(entry.category);
+        const photos = getOrderedPhotos(entry);
+        const isSubmitted = entry.status === "submitted";
+        const fname = buildFilename(entry);
+        const delArmed = rowDeleteArmed.has(entry.id);
+
+        const card = document.createElement("article");
+        card.className = "bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-3 transition";
+
+        const thumbsHtml = photos.slice(0, 2).map(p =>
+          `<img src="${p.dataUrl}" alt="${escapeHtml(p.label)}" class="w-11 h-14 object-cover rounded border border-[var(--border)] bg-[var(--background)]" />`
+        ).join("");
+        const moreBadge = photos.length > 2
+          ? `<span class="w-7 h-14 rounded border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium flex items-center justify-center">+${photos.length - 2}</span>`
+          : "";
+
+        card.innerHTML = `
+          <div class="flex items-start gap-3 min-w-0 flex-1">
+            <div class="flex items-center gap-1 shrink-0 cursor-pointer" data-row-preview="1" title="Preview merged PDF">
+              ${thumbsHtml || `<div class="w-11 h-14 rounded border border-dashed border-[var(--border)] bg-[var(--background)] flex flex-col items-center justify-center text-center px-1"><svg class="w-4 h-4 text-[var(--muted-foreground)] mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span class="text-xs leading-none text-[var(--muted-foreground)]">Slip</span></div>`}
+              ${moreBadge}
+            </div>
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] inline-flex items-center gap-1">
+                  <span class="w-2 h-2 rounded-full" style="background:${cat.color}"></span>
+                  ${escapeHtml(cat.label)}
+                </span>
+                <span class="text-xs text-[var(--muted-foreground)] tabular-nums">${escapeHtml(formatDisplayDate(entry.date))}</span>
+                <span class="text-xs text-[var(--muted-foreground)]">· ${escapeHtml(entry.method || "PhonePe")}</span>
+                <span class="text-xs text-[var(--muted-foreground)]">· ${photos.length > 0 ? `${photos.length} ${photos.length === 1 ? "pg" : "pgs"}` : "No bill (Voucher PDF)"}</span>
+              </div>
+              <h3 class="text-sm font-semibold text-[var(--foreground)] truncate">${escapeHtml(getEntryTitle(entry))}</h3>
+              <p class="text-xs font-mono text-[var(--muted-foreground)] truncate" title="${escapeHtml(fname)}">${escapeHtml(fname)}</p>
+              ${entry.note ? `<p class="text-xs text-[var(--muted-foreground)] truncate">${escapeHtml(entry.note)}</p>` : ""}
+            </div>
+          </div>
+
+          <div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[var(--border)] shrink-0">
+            <div class="flex items-center gap-2">
+              <button type="button" data-row-status="1"
+                class="px-2 py-0.5 rounded-full text-xs font-medium border transition ${isSubmitted
+                  ? "border-[var(--success)]/40 bg-[var(--success)]/12 text-[var(--success)]"
+                  : "border-[var(--warning)]/40 bg-[var(--warning)]/12 text-[var(--warning)]"}">
+                ${isSubmitted ? "Submitted" : "Pending"}
+              </button>
+              <span class="text-base font-bold text-[var(--foreground)] tabular-nums">${formatINR(entry.amount)}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-row-pdf="1" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition">PDF</button>
+              <button type="button" data-row-preview="1" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] text-xs font-medium transition">Preview</button>
+              <button type="button" data-row-edit="1" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-[var(--foreground)] text-xs font-medium transition">Edit</button>
+              <button type="button" data-row-del="1" class="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${delArmed
+                ? "border-[var(--error)] bg-[var(--error)] text-white"
+                : "border-[var(--error)]/40 text-[var(--error)] hover:bg-[var(--error)]/10"}">${delArmed ? "Confirm" : "Delete"}</button>
+            </div>
+          </div>`;
+
+        card.querySelectorAll("[data-row-preview]").forEach(el => el.onclick = () => openPdfPreviewModal(entry));
+        card.querySelector("[data-row-pdf]").onclick = () => downloadSingleClaimPdf(entry);
+        card.querySelector("[data-row-edit]").onclick = () => startEditing(entry);
+        card.querySelector("[data-row-status]").onclick = async () => {
+          const updated = { ...entry, status: entry.status === "submitted" ? "pending" : "submitted" };
+          await putClaim(updated);
+          renderAll();
+          showToast(updated.status === "submitted" ? "Marked as submitted" : "Marked as pending", "success");
+        };
+        card.querySelector("[data-row-del]").onclick = async () => {
+          if (!rowDeleteArmed.has(entry.id)) {
+            rowDeleteArmed.add(entry.id);
+            renderMonthlyLog();
+            setTimeout(() => {
+              if (rowDeleteArmed.delete(entry.id)) renderMonthlyLog();
+            }, 3500);
+            return;
+          }
+          rowDeleteArmed.delete(entry.id);
+          await deleteClaimById(entry.id);
+          renderAll();
+          showToast("Claim deleted", "info");
+        };
+
+        listEl.appendChild(card);
+      });
+    }
+
+    function renderSettingsPanel() {
+      const presetsWrap = document.getElementById("template-presets");
+      presetsWrap.innerHTML = "";
+      PRESETS.forEach(p => {
+        const active = settings.travelTemplate === p.travel && settings.otherTemplate === p.other;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `text-left rounded-lg border p-3 transition ${active
+          ? "border-[var(--primary)] bg-[var(--primary)]/10"
+          : "border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]"}`;
+        btn.innerHTML = `
+          <div class="text-xs font-semibold text-[var(--foreground)]">${escapeHtml(p.name)}</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(p.desc)}</div>`;
+        btn.onclick = () => {
+          settings.travelTemplate = p.travel;
+          settings.otherTemplate = p.other;
+          saveSettings();
+          renderSettingsPanel();
+          renderFilenamePreview();
+          renderMonthlyLog();
+          showToast(`Preset applied: ${p.name}`, "success");
+        };
+        presetsWrap.appendChild(btn);
+      });
+
+      document.getElementById("tpl-travel").value = settings.travelTemplate;
+      document.getElementById("tpl-other").value = settings.otherTemplate;
+      document.getElementById("opt-order").value = settings.defaultOrder;
+      document.getElementById("opt-pagesize").value = settings.pageSize;
+      document.getElementById("opt-quality").value = String(Math.round(settings.quality * 100));
+      document.getElementById("opt-quality-val").textContent = `${Math.round(settings.quality * 100)}%`;
+      document.getElementById("opt-header").checked = settings.includeHeader;
+      document.getElementById("quick-header-toggle").checked = settings.includeHeader;
+
+      const chipWrap = document.getElementById("token-chips");
+      chipWrap.innerHTML = "";
+      TOKENS.forEach(t => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] text-xs font-mono text-[var(--foreground)] transition";
+        chip.textContent = t;
+        chip.onclick = () => {
+          navigator.clipboard?.writeText(t).then(() => showToast(`Copied ${t}`, "info")).catch(() => {});
+        };
+        chipWrap.appendChild(chip);
+      });
+
+      document.getElementById("settings-tpl-preview-travel").textContent =
+        "Travel: " + buildFilename({ category: "bus", from: "Panjagutta", to: "Kukatpally", amount: 160, date: "2026-12-30", method: "PhonePe" });
+      document.getElementById("settings-tpl-preview-other").textContent =
+        "Bill:   " + buildFilename({ category: "food", desc: "Client lunch", amount: 420, date: "2026-12-30", method: "PhonePe" });
+
+      // Approximate total storage
+      let totalBytes = 0;
+      claims.forEach(c => {
+        if (c.photos?.payment) totalBytes += c.photos.payment.sizeBytes || c.photos.payment.dataUrl?.length * 0.75 || 0;
+        if (c.photos?.bill) totalBytes += c.photos.bill.sizeBytes || c.photos.bill.dataUrl?.length * 0.75 || 0;
+        (c.photos?.extras || []).forEach(ex => totalBytes += ex.sizeBytes || ex.dataUrl?.length * 0.75 || 0);
+      });
+      document.getElementById("storage-usage-pill").textContent = `${formatBytes(totalBytes)} used · ${claims.length} ${claims.length === 1 ? "claim" : "claims"}`;
+    }
+
+    // ==================== ACTIONS ====================
+    async function handleSlotFile(slot, file) {
+      if (!file || !file.type.startsWith("image/")) {
+        showToast("Please pick an image file (JPG, PNG, WebP).", "warning");
+        return;
+      }
+      try {
+        const compressed = await compressImageFile(file);
+        if (slot === "extra") {
+          draftPhotos.extras.push({ id: uid(), ...compressed });
+        } else {
+          draftPhotos[slot] = compressed;
+        }
+        renderPhotoSlots();
+        showToast(slot === "payment" ? "Payment screenshot added" : slot === "bill" ? "Bill / ticket photo added" : "Extra photo added", "success");
+      } catch (err) {
+        showToast("Could not read that image. Try JPG or PNG.", "error");
+      }
+    }
+
+    function resetDraftForm() {
+      editingId = null;
+      draftCategory = "bus";
+      draftOrder = settings.defaultOrder;
+      draftPhotos = { payment: null, bill: null, extras: [] };
+      document.getElementById("field-from").value = "";
+      document.getElementById("field-to").value = "";
+      document.getElementById("field-desc").value = "";
+      document.getElementById("field-amount").value = "";
+      document.getElementById("field-date").value = todayIso;
+      document.getElementById("field-method").value = "PhonePe";
+      document.getElementById("field-note").value = "";
+      document.getElementById("quick-header-toggle").checked = settings.includeHeader;
+      document.getElementById("edit-banner").classList.add("hidden");
+      document.getElementById("btn-save-only-text").textContent = "Save to Log";
+      document.getElementById("btn-save-dl-text").textContent = "Save & Download PDF";
+      renderHeader();
+      renderCategoryChips();
+      renderPhotoSlots();
+      renderFilenamePreview();
+    }
+
+    function startEditing(entry) {
+      editingId = entry.id;
+      draftCategory = entry.category || "bus";
+      draftOrder = entry.pageOrder || settings.defaultOrder;
+      draftPhotos = {
+        payment: entry.photos?.payment ? { ...entry.photos.payment } : null,
+        bill: entry.photos?.bill ? { ...entry.photos.bill } : null,
+        extras: (entry.photos?.extras || []).map(x => ({ ...x }))
+      };
+      document.getElementById("field-from").value = entry.from || "";
+      document.getElementById("field-to").value = entry.to || "";
+      document.getElementById("field-desc").value = entry.desc || "";
+      document.getElementById("field-amount").value = entry.amount || "";
+      document.getElementById("field-date").value = entry.date || todayIso;
+      document.getElementById("field-method").value = entry.method || "PhonePe";
+      document.getElementById("field-note").value = entry.note || "";
+      document.getElementById("quick-header-toggle").checked = entry.includeHeader !== undefined ? entry.includeHeader : settings.includeHeader;
+
+      document.getElementById("edit-banner").classList.remove("hidden");
+      document.getElementById("edit-banner-name").textContent = getEntryTitle(entry);
+      document.getElementById("btn-save-only-text").textContent = "Save Changes";
+      document.getElementById("btn-save-dl-text").textContent = "Update & Download PDF";
+
+      activeTab = "new";
+      renderAll();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function validateDraft(entry) {
+      const cat = getCategoryMeta(entry.category);
+      if (cat.isTravel && !entry.from && !entry.to) {
+        showToast("Enter where you traveled From / To.", "warning");
+        document.getElementById("field-from").focus();
+        return false;
+      }
+      if (!cat.isTravel && !entry.desc) {
+        showToast("Enter a short bill description.", "warning");
+        document.getElementById("field-desc").focus();
+        return false;
+      }
+      if (!entry.amount || entry.amount <= 0) {
+        showToast("Enter the expense amount in ₹.", "warning");
+        document.getElementById("field-amount").focus();
+        return false;
+      }
+      return true;
+    }
+
+    async function saveDraft(andDownload) {
+      const entry = collectDraftEntry();
+      if (!validateDraft(entry)) return;
+      try {
+        await putClaim(entry);
+        activeMonth = (entry.date || todayIso).slice(0, 7);
+        if (andDownload) {
+          await downloadSingleClaimPdf(entry);
+        } else {
+          showToast(`Saved to ${formatMonthLabel(activeMonth, true)} log`, "success");
+        }
+        resetDraftForm();
+        renderAll();
+      } catch (err) {
+        showToast(err.message || "Could not save claim", "error");
+      }
+    }
+
+    async function downloadSingleClaimPdf(entry) {
+      try {
+        const hasPhotos = getOrderedPhotos(entry).length > 0;
+        showToast(hasPhotos ? "Merging images into PDF…" : "Building Expense Voucher PDF…", "info");
+        const { blob, filename } = await generateClaimPdf(entry);
+        triggerDownload(blob, filename);
+        showToast(`Downloaded: ${filename} (${formatBytes(blob.size)})`, "success");
+      } catch (err) {
+        showToast(err.message || "PDF generation failed", "error");
+      }
+    }
+
+    async function openPdfPreviewModal(entry) {
+      try {
+        if (currentModalPdf?.url) URL.revokeObjectURL(currentModalPdf.url);
+        const result = await generateClaimPdf(entry);
+        const url = URL.createObjectURL(result.blob);
+        currentModalPdf = { ...result, url };
+
+        document.getElementById("modal-title").textContent = `PDF Preview · ${result.renderedPages.length} ${result.renderedPages.length === 1 ? "page" : "pages"}`;
+        document.getElementById("modal-subtitle").textContent = result.filename;
+        document.getElementById("modal-size-info").textContent = `File size: ${formatBytes(result.blob.size)} · ${settings.pageSize === "a4" ? "A4 Portrait" : "Fit to Image"}`;
+
+        const body = document.getElementById("modal-body");
+        body.innerHTML = "";
+        result.renderedPages.forEach((pg, i) => {
+          const wrap = document.createElement("div");
+          wrap.className = "space-y-1.5";
+          wrap.innerHTML = `
+            <div class="text-xs font-medium text-[var(--muted-foreground)]">Page ${i + 1} of ${result.renderedPages.length}</div>
+            <div class="rounded-lg border border-[var(--border)] bg-white overflow-hidden shadow-sm">
+              <img src="${pg.dataUrl}" alt="PDF page ${i + 1}" class="w-full h-auto block" />
+            </div>`;
+          body.appendChild(wrap);
+        });
+
+        document.getElementById("preview-modal").classList.remove("hidden");
+      } catch (err) {
+        showToast(err.message || "Could not build preview", "error");
+      }
+    }
+
+    function closePreviewModal() {
+      document.getElementById("preview-modal").classList.add("hidden");
+      if (currentModalPdf?.url) {
+        URL.revokeObjectURL(currentModalPdf.url);
+        currentModalPdf = null;
+      }
+    }
+
+    function openLightbox(src) {
+      document.getElementById("lightbox-img").src = src;
+      document.getElementById("lightbox-modal").classList.remove("hidden");
+    }
+
+    async function exportMonthZip() {
+      const monthClaims = claims
+        .filter(c => (c.date || "").startsWith(activeMonth))
+        .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      if (monthClaims.length === 0) {
+        showToast(`No claims saved for ${formatMonthLabel(activeMonth, true)}.`, "warning");
+        return;
+      }
+
+      const btn = document.getElementById("btn-export-zip");
+      const wrap = document.getElementById("zip-progress-wrap");
+      const label = document.getElementById("zip-progress-label");
+      const pctEl = document.getElementById("zip-progress-pct");
+      const bar = document.getElementById("zip-progress-bar");
+
+      btn.disabled = true;
+      wrap.classList.remove("hidden");
+      const usedNames = new Map();
+      const files = [];
+
+      try {
+        for (let i = 0; i < monthClaims.length; i++) {
+          const entry = monthClaims[i];
+          const pct = Math.round((i / monthClaims.length) * 90);
+          label.textContent = `Building PDF ${i + 1} of ${monthClaims.length}: ${getEntryTitle(entry)}`;
+          pctEl.textContent = `${pct}%`;
+          bar.style.width = `${pct}%`;
+
+          const { bytes, filename } = await generateClaimPdf(entry);
+          let uniqueName = filename;
+          if (usedNames.has(uniqueName)) {
+            const count = usedNames.get(uniqueName) + 1;
+            usedNames.set(uniqueName, count);
+            uniqueName = uniqueName.replace(/\.pdf$/i, ` (${count}).pdf`);
+          } else {
+            usedNames.set(uniqueName, 1);
+          }
+          files.push({ name: uniqueName, bytes });
+        }
+
+        const monthTag = formatMonthLabel(activeMonth, false).replace(/\s+/g, "_");
+        files.push({ name: `Summary_${monthTag}.csv`, bytes: buildMonthCsv(monthClaims) });
+
+        label.textContent = "Packing ZIP archive…";
+        pctEl.textContent = "96%";
+        bar.style.width = "96%";
+
+        const zipBlob = buildZipBlob(files);
+        triggerDownload(zipBlob, `Reimbursements_${monthTag}.zip`);
+
+        pctEl.textContent = "100%";
+        bar.style.width = "100%";
+        label.textContent = `Ready! ${monthClaims.length} PDFs + summary CSV (${formatBytes(zipBlob.size)})`;
+        showToast(`Downloaded Reimbursements_${monthTag}.zip`, "success");
+        setTimeout(() => wrap.classList.add("hidden"), 2600);
+      } catch (err) {
+        wrap.classList.add("hidden");
+        showToast(err.message || "Could not create ZIP pack", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function exportMonthCsv() {
+      const monthClaims = claims
+        .filter(c => (c.date || "").startsWith(activeMonth))
+        .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      if (monthClaims.length === 0) {
+        showToast("No claims in this month to export.", "warning");
+        return;
+      }
+      const monthTag = formatMonthLabel(activeMonth, false).replace(/\s+/g, "_");
+      const blob = new Blob([buildMonthCsv(monthClaims)], { type: "text/csv;charset=utf-8" });
+      triggerDownload(blob, `Reimbursements_Summary_${monthTag}.csv`);
+      showToast("Summary CSV downloaded", "success");
+    }
+
+    function copyTextSummary() {
+      const monthClaims = claims
+        .filter(c => (c.date || "").startsWith(activeMonth))
+        .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      if (monthClaims.length === 0) {
+        showToast("No claims in this month to copy.", "warning");
+        return;
+      }
+      const total = monthClaims.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      const lines = [
+        `Reimbursements — ${formatMonthLabel(activeMonth, true)}`,
+        "--------------------------------",
+        ...monthClaims.map((c, i) => `${i + 1}. ${formatDisplayDate(c.date)} | ${getCategoryMeta(c.category).label} | ${getEntryTitle(c)} — ${formatINR(c.amount)} (${c.status === "submitted" ? "Submitted" : "Pending"})`),
+        "--------------------------------",
+        `Total (${monthClaims.length} claims): ${formatINR(total)}`
+      ];
+      navigator.clipboard?.writeText(lines.join("\n"))
+        .then(() => showToast("Summary copied to clipboard!", "success"))
+        .catch(() => showToast("Could not access clipboard", "warning"));
+    }
+
+    async function markAllMonthSubmitted() {
+      const monthClaims = claims.filter(c => (c.date || "").startsWith(activeMonth) && c.status !== "submitted");
+      if (monthClaims.length === 0) {
+        showToast("All claims in this month are already submitted.", "info");
+        return;
+      }
+      for (const c of monthClaims) {
+        await putClaim({ ...c, status: "submitted" });
+      }
+      renderAll();
+      showToast(`Marked ${monthClaims.length} claims as submitted`, "success");
+    }
+
+    function exportBackupJson() {
+      const payload = {
+        app: "ClaimSnap",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        settings,
+        claims
+      };
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      triggerDownload(blob, `ClaimSnap_Backup_${todayIso}.json`);
+      showToast("Full backup downloaded", "success");
+    }
+
+    async function importBackupJson(file) {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!Array.isArray(data.claims)) throw new Error("Invalid backup file.");
+        for (const c of data.claims) {
+          if (c && c.id) await putClaim(c);
+        }
+        if (data.settings) {
+          settings = { ...DEFAULT_SETTINGS, ...data.settings };
+          saveSettings();
+        }
+        renderAll();
+        showToast(`Imported ${data.claims.length} claims successfully`, "success");
+      } catch (err) {
+        showToast(err.message || "Could not import backup", "error");
+      }
+    }
+
+    // ==================== EVENT WIRING ====================
+    function wireEvents() {
+      // Tabs
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.onclick = () => {
+          activeTab = btn.dataset.tab;
+          renderTabs();
+          if (activeTab === "settings") renderSettingsPanel();
+        };
+      });
+
+      document.getElementById("hdr-total-pill").onclick = () => { activeTab = "log"; renderTabs(); };
+      document.getElementById("customize-name-jump").onclick = () => { activeTab = "settings"; renderTabs(); renderSettingsPanel(); };
+      document.getElementById("btn-empty-add").onclick = () => { activeTab = "new"; renderTabs(); };
+      document.getElementById("btn-load-samples").onclick = loadSampleClaims;
+
+      // Month switcher
+      document.getElementById("hdr-prev-month").onclick = () => { activeMonth = shiftMonth(activeMonth, -1); renderAll(); };
+      document.getElementById("hdr-next-month").onclick = () => { activeMonth = shiftMonth(activeMonth, 1); renderAll(); };
+
+      // Photo slots native file inputs + drag-drop + preview actions
+      ["payment", "bill"].forEach(slot => {
+        const zone = document.getElementById(`slot-${slot}`);
+        const inputIds = [
+          `input-${slot}`,
+          `input-${slot}-btn`,
+          `input-${slot}-cam`,
+          `input-${slot}-replace`
+        ];
+        inputIds.forEach(id => {
+          const inp = document.getElementById(id);
+          if (!inp) return;
+          inp.addEventListener("change", e => {
+            if (e.target.files?.[0]) handleSlotFile(slot, e.target.files[0]);
+            inp.value = "";
+          });
+        });
+
+        document.getElementById(`${slot}-preview-img`).onclick = () => {
+          if (draftPhotos[slot]) openLightbox(draftPhotos[slot].dataUrl);
+        };
+
+        zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("drop-active"); });
+        zone.addEventListener("dragleave", () => zone.classList.remove("drop-active"));
+        zone.addEventListener("drop", e => {
+          e.preventDefault();
+          zone.classList.remove("drop-active");
+          const file = e.dataTransfer?.files?.[0];
+          if (file) handleSlotFile(slot, file);
+        });
+      });
+
+      document.querySelectorAll("[data-action]").forEach(btn => {
+        btn.onclick = async () => {
+          const slot = btn.dataset.slot;
+          const action = btn.dataset.action;
+          if (action === "remove") { draftPhotos[slot] = null; renderPhotoSlots(); }
+          if (action === "rotate" && draftPhotos[slot]) {
+            draftPhotos[slot] = await rotatePhotoObj(draftPhotos[slot]);
+            renderPhotoSlots();
+          }
+        };
+      });
+
+      document.getElementById("swap-order-btn").onclick = () => {
+        draftOrder = draftOrder === "bill-first" ? "payment-first" : "bill-first";
+        renderPhotoSlots();
+        showToast(draftOrder === "bill-first" ? "PDF Order: Bill first → Payment" : "PDF Order: Payment first → Bill", "info");
+      };
+
+      const extraInput = document.getElementById("input-extra");
+      extraInput.addEventListener("change", async e => {
+        for (const file of Array.from(e.target.files || [])) {
+          await handleSlotFile("extra", file);
+        }
+        extraInput.value = "";
+      });
+
+      // Clipboard paste support (Ctrl+V screenshot!)
+      document.addEventListener("paste", e => {
+        if (activeTab !== "new") return;
+        const items = e.clipboardData?.items || [];
+        for (const item of items) {
+          if (item.type.startsWith("image/")) {
+            const file = item.getAsFile();
+            if (!file) continue;
+            const target = !draftPhotos.payment ? "payment" : !draftPhotos.bill ? "bill" : "extra";
+            handleSlotFile(target, file);
+            e.preventDefault();
+            break;
+          }
+        }
+      });
+
+      // Live filename preview bindings
+      ["field-from", "field-to", "field-desc", "field-amount", "field-date", "field-method", "field-note"].forEach(id => {
+        document.getElementById(id).addEventListener("input", renderFilenamePreview);
+        document.getElementById(id).addEventListener("change", renderFilenamePreview);
+      });
+
+      document.getElementById("quick-header-toggle").addEventListener("change", e => {
+        settings.includeHeader = e.target.checked;
+        saveSettings();
+      });
+
+      // Form submit actions
+      document.getElementById("claim-form").onsubmit = e => {
+        e.preventDefault();
+        saveDraft(true);
+      };
+      document.getElementById("btn-save-only").onclick = () => saveDraft(false);
+      document.getElementById("btn-reset-form").onclick = resetDraftForm;
+      document.getElementById("cancel-edit-btn").onclick = resetDraftForm;
+      document.getElementById("btn-preview-draft").onclick = () => openPdfPreviewModal(collectDraftEntry());
+
+      // Monthly log actions & filters
+      document.getElementById("btn-export-zip").onclick = exportMonthZip;
+      document.getElementById("btn-export-csv").onclick = exportMonthCsv;
+      document.getElementById("btn-copy-summary").onclick = copyTextSummary;
+      document.getElementById("btn-mark-all-submitted").onclick = markAllMonthSubmitted;
+      ["filter-search", "filter-status", "filter-category"].forEach(id => {
+        document.getElementById(id).addEventListener("input", renderMonthlyLog);
+        document.getElementById(id).addEventListener("change", renderMonthlyLog);
+      });
+
+      // Settings bindings
+      document.getElementById("tpl-travel").addEventListener("input", e => {
+        settings.travelTemplate = e.target.value;
+        saveSettings();
+        renderFilenamePreview();
+        document.getElementById("settings-tpl-preview-travel").textContent =
+          "Travel: " + buildFilename({ category: "bus", from: "Panjagutta", to: "Kukatpally", amount: 160, date: "2026-12-30", method: "PhonePe" });
+        renderMonthlyLog();
+      });
+      document.getElementById("tpl-other").addEventListener("input", e => {
+        settings.otherTemplate = e.target.value;
+        saveSettings();
+        renderFilenamePreview();
+        document.getElementById("settings-tpl-preview-other").textContent =
+          "Bill:   " + buildFilename({ category: "food", desc: "Client lunch", amount: 420, date: "2026-12-30", method: "PhonePe" });
+        renderMonthlyLog();
+      });
+      document.getElementById("opt-order").onchange = e => {
+        settings.defaultOrder = e.target.value;
+        if (!editingId) draftOrder = settings.defaultOrder;
+        saveSettings();
+        renderPhotoSlots();
+      };
+      document.getElementById("opt-pagesize").onchange = e => {
+        settings.pageSize = e.target.value;
+        saveSettings();
+      };
+      document.getElementById("opt-quality").oninput = e => {
+        const pct = Number(e.target.value);
+        settings.quality = pct / 100;
+        document.getElementById("opt-quality-val").textContent = `${pct}%`;
+        saveSettings();
+      };
+      document.getElementById("opt-header").onchange = e => {
+        settings.includeHeader = e.target.checked;
+        document.getElementById("quick-header-toggle").checked = settings.includeHeader;
+        saveSettings();
+      };
+
+      // Backup & clear
+      document.getElementById("btn-export-backup").onclick = exportBackupJson;
+      const impInput = document.getElementById("input-import-backup");
+      impInput.onchange = e => { importBackupJson(e.target.files?.[0]); impInput.value = ""; };
+
+      document.getElementById("btn-download-self").onclick = () => {
+        let htmlDoc = pristineHtmlSnapshot || ("<!DOCTYPE html>\n" + document.documentElement.outerHTML);
+        if (!htmlDoc.includes('id="standalone-theme-vars"')) {
+          htmlDoc = htmlDoc.replace("<head>", `<head>\n  <style id="standalone-theme-vars">\n${STANDALONE_THEME_CSS}\n  </style>`);
+        }
+        const blob = new Blob([htmlDoc], { type: "text/html;charset=utf-8" });
+        triggerDownload(blob, "ClaimSnap.html");
+        showToast("Downloaded ClaimSnap.html — open it in Chrome/Safari!", "success");
+      };
+
+      const clearBtn = document.getElementById("btn-clear-all");
+      clearBtn.onclick = async () => {
+        if (!clearArmed) {
+          clearArmed = true;
+          clearBtn.textContent = "Click again to delete all";
+          clearBtn.classList.add("bg-[var(--error)]", "text-white");
+          clearConfirmTimer = setTimeout(() => {
+            clearArmed = false;
+            clearBtn.textContent = "Clear All Data";
+            clearBtn.classList.remove("bg-[var(--error)]", "text-white");
+          }, 4000);
+          return;
+        }
+        clearTimeout(clearConfirmTimer);
+        clearArmed = false;
+        clearBtn.textContent = "Clear All Data";
+        clearBtn.classList.remove("bg-[var(--error)]", "text-white");
+        await clearAllClaimsDB();
+        renderAll();
+        showToast("All claims cleared", "info");
+      };
+
+      // Modals
+      document.getElementById("modal-close").onclick = closePreviewModal;
+      document.getElementById("preview-modal").onclick = e => {
+        if (e.target.id === "preview-modal") closePreviewModal();
+      };
+      document.getElementById("modal-download").onclick = () => {
+        if (currentModalPdf) {
+          triggerDownload(currentModalPdf.blob, currentModalPdf.filename);
+          showToast(`Downloaded ${currentModalPdf.filename}`, "success");
+        }
+      };
+      document.getElementById("modal-open-tab").onclick = () => {
+        if (currentModalPdf?.url) window.open(currentModalPdf.url, "_blank");
+      };
+
+      document.getElementById("lightbox-close").onclick = () => document.getElementById("lightbox-modal").classList.add("hidden");
+      document.getElementById("lightbox-modal").onclick = e => {
+        if (e.target.id === "lightbox-modal") document.getElementById("lightbox-modal").classList.add("hidden");
+      };
+
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") {
+          closePreviewModal();
+          document.getElementById("lightbox-modal").classList.add("hidden");
+        }
+      });
+    }
+
+    // ==================== INLINE PWA MANIFEST ====================
+    function attachInlineManifest() {
+      try {
+        const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%232563eb'/%3E%3Cpath d='M60 40h46l30 30v82a10 10 0 0 1-10 10H60a10 10 0 0 1-10-10V50a10 10 0 0 1 10-10z' fill='none' stroke='%23ffffff' stroke-width='10' stroke-linejoin='round'/%3E%3Cpath d='M106 40v30h30M72 104h48M72 128h28' stroke='%23ffffff' stroke-width='10' stroke-linecap='round'/%3E%3C/svg%3E";
+        const manifest = {
+          name: "ClaimSnap — Reimbursement Tracker",
+          short_name: "ClaimSnap",
+          description: "Upload bills & payment screenshots, merge into renamed PDFs, and export monthly ZIP packs.",
+          start_url: ".",
+          display: "standalone",
+          background_color: "#ffffff",
+          theme_color: "#2563eb",
+          icons: [{ src: iconSvg, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+        const link = document.createElement("link");
+        link.rel = "manifest";
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (_) {}
+    }
+
+    const STANDALONE_THEME_CSS = [
+      ":root {",
+      "  --background: #f4f6f9; --content: #f8fafc; --card: #ffffff; --sidebar: #f1f5f9;",
+      "  --card-border: #e2e8f0; --border: #dbe2ea; --foreground: #0f172a;",
+      "  --muted-foreground: #64748b; --placeholder: #94a3b8; --code-foreground: #334155;",
+      "  --primary: #2563eb; --primary-foreground: #ffffff;",
+      "  --secondary: #e2e8f0; --secondary-foreground: #1e293b;",
+      "  --accent: #dbeafe; --link: #2563eb;",
+      "  --success: #16a34a; --warning: #d97706; --error: #dc2626;",
+      "  --chart-1: #2563eb; --chart-2: #0d9488; --chart-3: #d97706;",
+      "  --chart-4: #16a34a; --chart-5: #e11d48; --chart-6: #6366f1;",
+      "}",
+      "@media (prefers-color-scheme: dark) {",
+      "  :root {",
+      "    --background: #0f172a; --content: #111827; --card: #1e293b; --sidebar: #0f172a;",
+      "    --card-border: #334155; --border: #334155; --foreground: #f1f5f9;",
+      "    --muted-foreground: #94a3b8; --placeholder: #64748b; --code-foreground: #cbd5e1;",
+      "    --primary: #3b82f6; --primary-foreground: #ffffff;",
+      "    --secondary: #334155; --secondary-foreground: #f1f5f9;",
+      "    --accent: #1e3a8a; --link: #60a5fa;",
+      "    --success: #22c55e; --warning: #f59e0b; --error: #ef4444;",
+      "    --chart-1: #60a5fa; --chart-2: #2dd4bf; --chart-3: #fbbf24;",
+      "    --chart-4: #4ade80; --chart-5: #fb7185; --chart-6: #818cf8;",
+      "  }",
+      "}"
+    ].join("\n");
+
+    let pristineHtmlSnapshot = "";
+
+    function ensureStandaloneTheme() {
+      try {
+        if (!getComputedStyle(document.documentElement).getPropertyValue("--background").trim()) {
+          if (!document.getElementById("standalone-theme-vars")) {
+            const st = document.createElement("style");
+            st.id = "standalone-theme-vars";
+            st.textContent = STANDALONE_THEME_CSS;
+            document.head.insertBefore(st, document.head.firstChild);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // ==================== BOOT ====================
+    async function boot() {
+      pristineHtmlSnapshot = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      ensureStandaloneTheme();
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+      let deferredInstallPrompt = null;
+      window.addEventListener("beforeinstallprompt", e => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        const wrap = document.getElementById("install-prompt-wrap");
+        if (wrap) wrap.classList.remove("hidden");
+      });
+      const installBtn = document.getElementById("btn-install-pwa");
+      if (installBtn) {
+        installBtn.onclick = async () => {
+          if (!deferredInstallPrompt) return;
+          deferredInstallPrompt.prompt();
+          await deferredInstallPrompt.userChoice;
+          deferredInstallPrompt = null;
+          document.getElementById("install-prompt-wrap")?.classList.add("hidden");
+        };
+      }
+      document.getElementById("field-date").value = todayIso;
+      document.getElementById("quick-header-toggle").checked = settings.includeHeader;
+      wireEvents();
+      renderAll();
+      await initDB();
+      renderAll();
+    }
+    boot();
+  })();
+  </script>
+</body>
+</html>
